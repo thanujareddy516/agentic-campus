@@ -1,0 +1,186 @@
+// Database tests: run every migration + the seed in an in-memory Postgres
+// (PGlite) with a minimal stand-in for Supabase's auth schema, then check the
+// security rules as real users would hit them.
+//
+// Run: cd backend && npm install && npm test
+
+import { test, before } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { PGlite } from "@electric-sql/pglite";
+
+const root = join(import.meta.dirname, "..", "supabase");
+const db = new PGlite();
+const ids = {};
+const C1 = "00000000-0000-0000-0000-0000000000c1";
+const C2 = "00000000-0000-0000-0000-0000000000c2";
+
+// Run SQL as a user (RLS applies), as anon, or as the server (service_role).
+async function as(who, sql, params = []) {
+  await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false);`);
+  if (who === "anon" || who === "service_role") await db.exec(`set role ${who}`);
+  else {
+    await db.query(`select set_config('request.jwt.claim.sub', $1, false)`, [ids[who]]);
+    await db.exec(`set role authenticated`);
+  }
+  try {
+    return { rows: (await db.query(sql, params)).rows };
+  } catch (e) {
+    return { error: e.message, rows: [] };
+  } finally {
+    await db.exec(`reset role`);
+  }
+}
+const one = async (who, sql, params) => {
+  const r = await as(who, sql, params);
+  return r.error ? { error: r.error } : Object.values(r.rows[0] ?? {})[0];
+};
+
+before(async () => {
+  await db.exec(`
+    create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
+    create schema auth; create schema extensions;
+    create table auth.users (id uuid primary key default gen_random_uuid(), email text unique,
+                             raw_user_meta_data jsonb default '{}'::jsonb);
+    create function auth.uid() returns uuid language sql stable as
+      $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+    create publication supabase_realtime;
+    grant usage on schema auth to anon, authenticated, service_role;
+    grant execute on function auth.uid() to anon, authenticated, service_role;
+  `);
+  const migrations = readdirSync(join(root, "migrations")).filter((f) => f.endsWith(".sql")).sort();
+  for (const f of migrations) await db.exec(readFileSync(join(root, "migrations", f), "utf8"));
+
+  await db.exec(`insert into auth.users (email) values
+    ('teacher@unisphere.test'), ('student1@unisphere.test'), ('student2@unisphere.test'),
+    ('admin@unisphere.test'), ('outsider@unisphere.test');`);
+  const seed = readFileSync(join(root, "seed.sql"), "utf8");
+  await db.exec(seed);
+  await db.exec(seed); // seed must be safe to re-run
+  for (const r of (await db.query(`select email, id from auth.users`)).rows) ids[r.email.split("@")[0]] = r.id;
+});
+
+// ---------------------------------------------------------------- profiles
+test("signup creates profiles; seed sets roles", async () => {
+  const r = await db.query(`select email, role from public.profiles order by email`);
+  const roles = Object.fromEntries(r.rows.map((x) => [x.email.split("@")[0], x.role]));
+  assert.deepEqual(roles, { admin: "admin", outsider: "student", student1: "student", student2: "student", teacher: "teacher" });
+});
+
+test("students cannot make themselves admin, but can edit their name", async () => {
+  assert.ok((await as("student1", `update profiles set role = 'admin' where id = auth.uid()`)).error);
+  assert.ok(!(await as("student1", `update profiles set full_name = 'Arjun K' where id = auth.uid()`)).error);
+});
+
+test("profile visibility: own, teachers, taught students; admin sees all", async () => {
+  assert.equal((await as("student1", `select 1 from profiles where id = $1`, [ids.student2])).rows.length, 0);
+  assert.equal((await as("student1", `select 1 from profiles where id = $1`, [ids.teacher])).rows.length, 1);
+  assert.equal(await one("teacher", `select count(*)::int from profiles where role = 'student'`), 2);
+  assert.equal(await one("admin", `select count(*)::int from profiles`), 5);
+});
+
+test("anonymous users see nothing", async () => {
+  for (const t of ["profiles", "courses", "announcements", "messages", "chat_messages", "ai_actions"]) {
+    const r = await as("anon", `select count(*)::int n from ${t}`);
+    assert.ok(r.error || r.rows[0].n === 0, `anon can read ${t}`);
+  }
+});
+
+// ---------------------------------------------------------- announcements
+test("announcements: teachers post, students read their own", async () => {
+  assert.ok((await as("student1", `insert into announcements (title, body) values ('x', 'y')`)).error);
+  assert.ok(!(await as("teacher", `insert into announcements (course_id, title, body) values ($1, 'Quiz', 'Bring calculators')`, [C1])).error);
+  assert.equal(await one("student1", `select count(*)::int from announcements`), 3);
+  assert.equal(await one("outsider", `select count(*)::int from announcements`), 1); // only the general one
+});
+
+// ---------------------------------------------------------------- leave
+test("leave: apply, validation, privacy, review", async () => {
+  const r = await as("student1", `insert into leave_requests (course_id, from_date, to_date, reason)
+    values ($1, current_date + 3, current_date + 4, 'Sick') returning id`, [C1]);
+  assert.ok(!r.error, r.error);
+  const leave = r.rows[0].id;
+
+  assert.match((await as("student1", `insert into leave_requests (from_date, to_date, reason)
+    values (current_date - 2, current_date - 1, 'Late')`)).error, /past/);
+  assert.match((await as("student1", `insert into leave_requests (from_date, to_date, reason)
+    values (current_date + 1, current_date + 60, 'Long trip')`)).error, /31 days/);
+  assert.match((await as("student1", `insert into leave_requests (course_id, from_date, to_date, reason)
+    values ($1, current_date + 4, current_date + 5, 'Again')`, [C1])).error, /already have/);
+  assert.match((await as("outsider", `insert into leave_requests (course_id, from_date, to_date, reason)
+    values ($1, current_date + 1, current_date + 1, 'Sick')`, [C1])).error, /not enrolled/);
+  assert.ok((await as("student1", `insert into leave_requests (from_date, to_date, reason, status)
+    values (current_date + 10, current_date + 10, 'x y z', 'approved')`)).error, "self-approved leave");
+  assert.ok((await as("teacher", `insert into leave_requests (from_date, to_date, reason)
+    values (current_date + 1, current_date + 1, 'Teacher')`)).error, "teachers cannot apply");
+
+  assert.equal((await as("student2", `select 1 from leave_requests where id = $1`, [leave])).rows.length, 0);
+  assert.equal((await one("student1", `select review_leave_request($1, 'approved')`, [leave])).error, "not_allowed");
+  assert.equal((await one("teacher", `select review_leave_request($1, 'maybe')`, [leave])).error, "invalid_decision");
+  assert.equal((await one("teacher", `select review_leave_request($1, 'approved', 'Get well')`, [leave])).success, true);
+  assert.equal((await one("teacher", `select review_leave_request($1, 'rejected')`, [leave])).error, "already_reviewed");
+  assert.equal(await one("student1", `select status from leave_requests where id = $1`, [leave]), "approved");
+});
+
+test("leave: students can cancel only their own pending requests", async () => {
+  const r = await as("student1", `insert into leave_requests (from_date, to_date, reason)
+    values (current_date + 20, current_date + 20, 'Event') returning id`);
+  const leave = r.rows[0].id;
+  await as("student2", `delete from leave_requests where id = $1`, [leave]);
+  assert.equal(await one("admin", `select count(*)::int from leave_requests where id = $1`, [leave]), 1);
+  await as("student1", `delete from leave_requests where id = $1`, [leave]);
+  assert.equal(await one("admin", `select count(*)::int from leave_requests where id = $1`, [leave]), 0);
+});
+
+// ---------------------------------------------------------------- messages
+test("messages: who can message whom", async () => {
+  const send = (from, to, body = "Hello") =>
+    as(from, `insert into messages (recipient_id, body) values ($1, $2)`, [ids[to], body]);
+  assert.ok(!(await send("student1", "teacher")).error, "student -> own teacher");
+  assert.ok(!(await send("student1", "admin")).error, "student -> Dean");
+  assert.ok((await send("student1", "student2")).error, "student -> student blocked");
+  assert.ok((await send("outsider", "teacher")).error, "student -> someone else's teacher blocked");
+  assert.ok(!(await send("teacher", "student2")).error, "teacher -> own student");
+  assert.ok((await send("teacher", "outsider")).error, "teacher -> unrelated student blocked");
+  assert.ok(!(await send("admin", "outsider")).error, "Dean -> anyone");
+  assert.ok((await send("teacher", "student1", "   ")).error, "empty message blocked");
+  assert.ok((await as("student1", `insert into messages (sender_id, recipient_id, body) values ($1, $2, 'fake')`,
+    [ids.teacher, ids.student2])).error, "cannot send as someone else");
+});
+
+test("messages: privacy and read receipts", async () => {
+  assert.equal(await one("student2", `select count(*)::int from messages where sender_id = $1`, [ids.student1]), 0);
+  assert.ok((await as("student2", `update messages set read_at = now()`)).error, "direct update must be blocked");
+  const teacherUnread = await one("teacher", `select count(*)::int from messages where recipient_id = auth.uid() and read_at is null`);
+  assert.ok(teacherUnread >= 1);
+
+  // student2 tries to mark ALL message ids read, including the teacher's: only their own change
+  const all = (await db.query(`select array_agg(id) a from messages`)).rows[0].a;
+  const unread = await one("student2", `select count(*)::int from messages where recipient_id = auth.uid() and read_at is null`);
+  assert.ok(unread >= 1);
+  assert.equal(await one("student2", `select mark_messages_read($1)`, [all]), unread);
+  assert.equal(await one("student2", `select count(*)::int from messages where recipient_id = auth.uid() and read_at is null`), 0);
+  assert.equal(await one("teacher", `select count(*)::int from messages where recipient_id = auth.uid() and read_at is null`), teacherUnread);
+});
+
+// ---------------------------------------------------------------- chat + ai_actions
+test("chat history is private to each user", async () => {
+  const c = await as("student1", `insert into chat_conversations (title) values ('Test') returning id`);
+  const conv = c.rows[0].id;
+  assert.ok(!(await as("student1", `insert into chat_messages (conversation_id, role, content) values ($1, 'user', 'hi')`, [conv])).error);
+  assert.ok((await as("student2", `insert into chat_messages (conversation_id, role, content) values ($1, 'user', 'x')`, [conv])).error);
+  assert.equal(await one("student2", `select count(*)::int from chat_conversations`), 0);
+  assert.equal(await one("student2", `select count(*)::int from chat_messages`), 0);
+  assert.equal(await one("admin", `select count(*)::int from chat_messages`), 0); // even the Dean can't read chats
+});
+
+test("ai_actions: only the server writes; users read their own", async () => {
+  assert.ok((await as("student1", `insert into ai_actions (user_id, tool, summary) values (auth.uid(), 'apply_leave', 'x')`)).error);
+  const r = await as("service_role", `insert into ai_actions (user_id, tool, summary) values ($1, 'apply_leave', 'x') returning id`, [ids.student1]);
+  assert.ok(!r.error, r.error);
+  assert.ok((await as("student1", `update ai_actions set status = 'confirmed'`)).error);
+  assert.equal(await one("student1", `select count(*)::int from ai_actions`), 1);
+  assert.equal(await one("student2", `select count(*)::int from ai_actions`), 0);
+  assert.equal(await one("admin", `select count(*)::int from ai_actions`), 1);
+});

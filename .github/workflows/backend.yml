@@ -1,0 +1,59 @@
+name: Backend
+
+on:
+  push:
+    paths:
+      - "flutter_agentic_ai_clg_managment/backend/**"
+      - ".github/workflows/backend.yml"
+  pull_request:
+    paths:
+      - "flutter_agentic_ai_clg_managment/backend/**"
+      - ".github/workflows/backend.yml"
+
+defaults:
+  run:
+    working-directory: flutter_agentic_ai_clg_managment/backend
+
+jobs:
+  database:
+    name: Database tests (migrations, seed, security rules)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+
+  python:
+    name: Python server starts and has the right tools
+    runs-on: ubuntu-latest
+    env:
+      # Placeholders: this job only checks the code loads; it never calls Supabase or NVIDIA.
+      SUPABASE_URL: https://example.supabase.co
+      SUPABASE_PUBLISHABLE_KEY: placeholder
+      SUPABASE_SECRET_KEY: placeholder
+      NVIDIA_API_KEY: placeholder
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: flutter_agentic_ai_clg_managment/backend/requirements.txt
+      - run: pip install -r requirements.txt
+      - name: Compile all Python files
+        run: python -m compileall -q main.py app scripts
+      - name: Import the app and check each role's tools
+        run: |
+          python - <<'EOF'
+          import main
+          from app.agent import tools_for
+          names = lambda role: {t["function"]["name"] for t in tools_for(role)}
+          assert "review_leave" not in names("student"), "students must not get review_leave"
+          assert "apply_leave" not in names("teacher"), "teachers must not get apply_leave"
+          assert {"get_campus_overview", "find_people"} <= names("admin")
+          assert {r.path for r in main.app.routes} >= {"/health", "/agent", "/admin/users"}
+          print("OK")
+          EOF

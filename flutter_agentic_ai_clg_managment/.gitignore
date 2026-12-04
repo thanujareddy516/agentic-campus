@@ -46,3 +46,18 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Secrets (Supabase keys, passwords)
+.env
+*.env
+!.env.example
+
+# Backend tooling
+node_modules/
+backend/supabase/.temp/
+backend/supabase/.branches/
+
+# Python
+.venv/
+__pycache__/
+*.pyc

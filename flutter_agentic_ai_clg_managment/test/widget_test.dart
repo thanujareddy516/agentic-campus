@@ -10,10 +10,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_agentic_ai_clg_managment/main.dart';
 
 void main() {
-  testWidgets('UniSphere app loads', (WidgetTester tester) async {
-    await tester.pumpWidget(const UniSphereApp());
+  testWidgets('UniSphere explains required setup when keys are missing',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      const UniSphereApp(configured: false, demoMode: false),
+    );
 
-    expect(find.text('UniSphere'), findsOneWidget);
-    expect(find.text('Welcome back, Student!'), findsOneWidget);
+    expect(find.text('UniSphere needs its public connection settings'),
+        findsOneWidget);
+    expect(find.textContaining('SUPABASE_PUBLISHABLE_KEY'), findsOneWidget);
   });
 }

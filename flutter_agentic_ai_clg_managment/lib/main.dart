@@ -1,13 +1,42 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-void main() {
-  runApp(const UniSphereApp());
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'screens/feature_screen.dart';
+import 'screens/sign_in_screen.dart';
+import 'services/unisphere_service.dart';
+
+const _supabaseUrl = String.fromEnvironment('SUPABASE_URL');
+const _supabasePublishableKey = String.fromEnvironment(
+  'SUPABASE_PUBLISHABLE_KEY',
+);
+const _backendUrl = String.fromEnvironment(
+  'BACKEND_URL',
+  defaultValue: '',
+);
+const _demoMode = bool.fromEnvironment('DEMO_MODE');
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final configured =
+      _supabaseUrl.isNotEmpty && _supabasePublishableKey.isNotEmpty;
+  if (configured && !_demoMode) {
+    await Supabase.initialize(
+      url: _supabaseUrl,
+      publishableKey: _supabasePublishableKey,
+    );
+  }
+  runApp(UniSphereApp(configured: configured, demoMode: _demoMode));
 }
 
-const navy = Color(0xFF172554);
-const blue = Color(0xFF356AE6);
-
 class UniSphereApp extends StatelessWidget {
-  const UniSphereApp({super.key});
+  const UniSphereApp({
+    required this.configured,
+    required this.demoMode,
+    super.key,
+  });
+  final bool configured;
+  final bool demoMode;
 
   @override
   Widget build(BuildContext context) {
@@ -18,36 +47,184 @@ class UniSphereApp extends StatelessWidget {
         useMaterial3: true,
         scaffoldBackgroundColor: Colors.white,
         colorScheme: ColorScheme.fromSeed(seedColor: blue),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Colors.white,
+          foregroundColor: navy,
+        ),
+        cardTheme: CardThemeData(
+          color: Colors.white,
+          elevation: 1,
+          margin: const EdgeInsets.symmetric(vertical: 6),
+        ),
       ),
-      home: const HomeScreen(),
+      home: demoMode
+          ? UniSphereHome(
+              profile: UniSphereService.demoProfile,
+              service: UniSphereService.demo(),
+              demoMode: true,
+            )
+          : configured
+          ? const AuthGate()
+          : const _SetupScreen(),
     );
   }
 }
 
-class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
-
-  @override
-  State<HomeScreen> createState() => _HomeScreenState();
-}
-
-class _HomeScreenState extends State<HomeScreen> {
-  String role = 'Student';
-  String page = 'AI Assistant';
-
-  final messageController = TextEditingController();
-
-  final pages = [
-    'AI Assistant',
-    'Attendance',
-    'Timetable',
-    'Announcements',
-    'Profile',
-    'Settings',
-  ];
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final auth = Supabase.instance.client.auth;
+    return StreamBuilder<AuthState>(
+      stream: auth.onAuthStateChange,
+      builder: (context, snapshot) {
+        final session = snapshot.data?.session ?? auth.currentSession;
+        if (session == null) return const SignInScreen();
+        return _ProfileGate(key: ValueKey(session.user.id));
+      },
+    );
+  }
+}
+
+class _ProfileGate extends StatefulWidget {
+  const _ProfileGate({super.key});
+
+  @override
+  State<_ProfileGate> createState() => _ProfileGateState();
+}
+
+class _ProfileGateState extends State<_ProfileGate> {
+  late Future<Map<String, dynamic>> _profile;
+
+  @override
+  void initState() {
+    super.initState();
+    _profile = UniSphereService(
+      Supabase.instance.client,
+      _backendUrl,
+    ).loadProfile();
+  }
+
+  Future<void> _signOut() async => Supabase.instance.client.auth.signOut();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Map<String, dynamic>>(
+    future: _profile,
+    builder: (context, snapshot) {
+      if (snapshot.connectionState == ConnectionState.waiting) {
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      }
+      if (snapshot.hasError) {
+        return Scaffold(
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.account_circle_outlined,
+                    size: 50,
+                    color: blue,
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Could not load your UniSphere profile.',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: navy,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(snapshot.error.toString(), textAlign: TextAlign.center),
+                  const SizedBox(height: 14),
+                  FilledButton(
+                    onPressed: _signOut,
+                    child: const Text('Sign out'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      }
+      final profile = snapshot.data!;
+      if (profile['is_active'] != true) {
+        return Scaffold(
+          body: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'This account is not active. Contact the Dean’s office.',
+                ),
+                TextButton(onPressed: _signOut, child: const Text('Sign out')),
+              ],
+            ),
+          ),
+        );
+      }
+      final service = UniSphereService(Supabase.instance.client, _backendUrl);
+      return UniSphereHome(profile: profile, service: service);
+    },
+  );
+}
+
+class UniSphereHome extends StatefulWidget {
+  const UniSphereHome({
+    required this.profile,
+    required this.service,
+    this.demoMode = false,
+    super.key,
+  });
+  final Map<String, dynamic> profile;
+  final UniSphereService service;
+  final bool demoMode;
+
+  @override
+  State<UniSphereHome> createState() => _UniSphereHomeState();
+}
+
+class _UniSphereHomeState extends State<UniSphereHome> {
+  String _page = 'Timetable';
+
+  List<String> get _pages {
+    final role = widget.profile['role']?.toString() ?? 'student';
+    return [
+    if (widget.service.apiBaseUrl.isNotEmpty) 'AI Assistant',
+    'My Courses',
+    if (role == 'teacher') 'My Students',
+    'Timetable',
+    'Announcements',
+    if ((role == 'teacher' || role == 'admin') &&
+        widget.service.client != null)
+      'Create Announcement',
+    if (role == 'teacher') 'Create Timetable',
+    if (role == 'student') 'Apply for Leave',
+    'Leave',
+    'Messages',
+    'Profile',
+    if (widget.profile['role'] == 'admin' &&
+        widget.service.apiBaseUrl.isNotEmpty)
+      'Manage Accounts',
+    ];
+  }
+
+  String _pageLabel(String page, String role) {
+    if (page == 'Timetable' && role == 'teacher') return 'Teaching Timetable';
+    if (page == 'Timetable' && role == 'admin') return 'Campus Timetable';
+    if (page == 'Timetable') return 'My Timetable';
+    if (page == 'Leave' && role != 'student') return 'Review Leave';
+    if (page == 'Leave') return 'My Leave Requests';
+    return page;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final name = widget.profile['full_name']?.toString() ?? 'UniSphere user';
+    final role = widget.profile['role']?.toString() ?? 'student';
     return Scaffold(
       drawer: Drawer(
         child: SafeArea(
@@ -64,202 +241,157 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ),
-              const Divider(),
               ListTile(
-                leading: const Icon(Icons.add),
-                title: const Text('New Chat'),
+                leading: const CircleAvatar(child: Icon(Icons.person_outline)),
+                title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text(role.toUpperCase()),
                 onTap: () {
-                  setState(() => page = 'AI Assistant');
+                  setState(() => _page = 'Profile');
                   Navigator.pop(context);
                 },
               ),
               const Divider(),
+              if (widget.service.apiBaseUrl.isNotEmpty) ...[
+                ListTile(
+                  leading: const Icon(Icons.add),
+                  title: const Text('New Chat'),
+                  onTap: () {
+                    setState(() => _page = 'AI Assistant');
+                    Navigator.pop(context);
+                  },
+                ),
+                const Divider(),
+              ],
               Expanded(
                 child: ListView(
-                  children: pages.map((item) {
-                    return ListTile(
-                      leading: Icon(iconFor(item)),
-                      title: Text(item),
-                      selected: page == item,
-                      onTap: () {
-                        setState(() => page = item);
-                        Navigator.pop(context);
-                      },
-                    );
-                  }).toList(),
+                  children: _pages
+                      .map(
+                        (item) => ListTile(
+                          leading: Icon(
+                            _iconFor(item),
+                            color: _page == item ? blue : null,
+                          ),
+                          title: Text(_pageLabel(item, role)),
+                          selected: _page == item,
+                          selectedTileColor: const Color(0xFFEAF0FF),
+                          onTap: () {
+                            setState(() => _page = item);
+                            Navigator.pop(context);
+                          },
+                        ),
+                      )
+                      .toList(),
                 ),
               ),
-              ListTile(
-                leading: const Icon(Icons.person),
-                title: Text('$role Account'),
-              ),
+              const Divider(),
+              if (!widget.demoMode)
+                ListTile(
+                  leading: const Icon(Icons.logout),
+                  title: const Text('Sign out'),
+                  onTap: () => Supabase.instance.client.auth.signOut(),
+                ),
             ],
           ),
         ),
       ),
-
       appBar: AppBar(
-        title: const Text(
-          'UniSphere',
-          style: TextStyle(
-            color: navy,
-            fontWeight: FontWeight.bold,
-          ),
+        title: Text(
+          _pageLabel(_page, role),
+          style: const TextStyle(color: navy, fontWeight: FontWeight.bold),
         ),
         actions: [
-          DropdownButton<String>(
-            value: role,
-            underline: const SizedBox(),
-            items: ['Student', 'Teacher', 'Admin'].map((item) {
-              return DropdownMenuItem(
-                value: item,
-                child: Text(item),
-              );
-            }).toList(),
-            onChanged: (value) {
-              setState(() => role = value!);
-            },
+          Padding(
+            padding: const EdgeInsets.only(right: 14),
+            child: Center(
+              child: Chip(
+                avatar: const Icon(Icons.verified_user_outlined, size: 17),
+                label: Text(widget.demoMode ? 'DEMO' : role.toUpperCase()),
+                backgroundColor: const Color(0xFFEAF0FF),
+              ),
+            ),
           ),
-          const SizedBox(width: 12),
         ],
       ),
-
-      body: page == 'AI Assistant'
-          ? aiScreen()
-          : serviceScreen(),
+      body: FeatureScreen(
+        page: const {'Attendance', 'Assignments', 'Settings'}.contains(_page)
+            ? 'Unsupported'
+            : _page,
+        profile: widget.profile,
+        service: widget.service,
+      ),
     );
   }
+}
 
-  Widget aiScreen() {
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+class _SetupScreen extends StatelessWidget {
+  const _SetupScreen();
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 650),
+          constraints: const BoxConstraints(maxWidth: 560),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.school, size: 55, color: blue),
-              const SizedBox(height: 20),
-              const Text(
-                'How can I help you today?',
+            mainAxisSize: MainAxisSize.min,
+            children: const [
+              Icon(Icons.school, size: 55, color: blue),
+              SizedBox(height: 18),
+              Text(
+                'UniSphere needs its public connection settings',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 27,
+                  fontSize: 23,
                   fontWeight: FontWeight.bold,
                   color: navy,
                 ),
               ),
-              const SizedBox(height: 10),
-              const Text(
-                'Your university, one conversation away.',
-                style: TextStyle(color: Colors.blueGrey),
-              ),
-              const SizedBox(height: 30),
-
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                alignment: WrapAlignment.center,
-                children: [
-                  prompt('Check my attendance'),
-                  prompt('Show my timetable'),
-                  prompt('Pending assignments'),
-                  prompt('University announcements'),
-                ],
-              ),
-
-              const SizedBox(height: 35),
-
-              TextField(
-                controller: messageController,
-                decoration: InputDecoration(
-                  hintText: 'Message UniSphere...',
-                  prefixIcon: const Icon(Icons.chat_outlined),
-                  suffixIcon: const Icon(Icons.arrow_upward),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                'AI assistant integration will be added later.',
-                style: TextStyle(
-                  fontSize: 11,
-                  color: Colors.grey,
-                ),
+              SizedBox(height: 12),
+              Text(
+                'Run Flutter with SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY supplied using --dart-define. '
+                'BACKEND_URL is only needed for the AI assistant and Dean account tools. Do not put server secrets in Flutter.',
+                textAlign: TextAlign.center,
               ),
             ],
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
+}
 
-  Widget prompt(String text) {
-    return ActionChip(
-      label: Text(text),
-      onPressed: () {
-        messageController.text = text;
-      },
-    );
-  }
-
-  Widget serviceScreen() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(25),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(iconFor(page), size: 55, color: blue),
-            const SizedBox(height: 20),
-            Text(
-              page,
-              style: const TextStyle(
-                fontSize: 26,
-                fontWeight: FontWeight.bold,
-                color: navy,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'Welcome to the $page section.',
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 10),
-            const Text(
-              'This section will be connected to the backend.',
-              style: TextStyle(color: Colors.grey),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  IconData iconFor(String item) {
-    switch (item) {
-      case 'AI Assistant':
-        return Icons.auto_awesome;
-      case 'Attendance':
-        return Icons.fact_check_outlined;
-      case 'Timetable':
-        return Icons.calendar_month;
-      case 'Announcements':
-        return Icons.campaign_outlined;
-      case 'Profile':
-        return Icons.person_outline;
-      default:
-        return Icons.settings_outlined;
-    }
-  }
-
-  @override
-  void dispose() {
-    messageController.dispose();
-    super.dispose();
+IconData _iconFor(String item) {
+  switch (item) {
+    case 'AI Assistant':
+      return Icons.auto_awesome;
+    case 'Attendance':
+      return Icons.fact_check_outlined;
+    case 'Assignments':
+      return Icons.assignment_outlined;
+    case 'Timetable':
+      return Icons.calendar_month;
+    case 'My Courses':
+      return Icons.menu_book_outlined;
+    case 'My Students':
+      return Icons.groups_outlined;
+    case 'Create Announcement':
+      return Icons.campaign_outlined;
+    case 'Create Timetable':
+      return Icons.edit_calendar_outlined;
+    case 'Apply for Leave':
+      return Icons.event_available_outlined;
+    case 'Announcements':
+      return Icons.campaign_outlined;
+    case 'Leave':
+      return Icons.event_busy_outlined;
+    case 'Messages':
+      return Icons.mail_outline;
+    case 'Profile':
+      return Icons.person_outline;
+    case 'Manage Accounts':
+      return Icons.manage_accounts_outlined;
+    default:
+      return Icons.settings_outlined;
   }
 }

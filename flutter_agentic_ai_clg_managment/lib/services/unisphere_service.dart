@@ -91,7 +91,10 @@ class UniSphereService {
     } else if (role == 'teacher') {
       query = query.eq('faculty_id', userId);
     }
-    final rows = await query.order('day_of_week').order('start_time');
+    // Supabase's .order() sorts descending unless told otherwise: Monday first, earliest class first.
+    final rows = await query
+        .order('day_of_week', ascending: true)
+        .order('start_time', ascending: true);
     return rows.map((row) => Map<String, dynamic>.from(row)).toList();
   }
 
@@ -129,7 +132,7 @@ class UniSphereService {
       final allCourses = await client!
           .from('courses')
           .select('id,code,name,credits,semester')
-          .order('code');
+          .order('code', ascending: true);
       return allCourses.map((row) => Map<String, dynamic>.from(row)).toList();
     }
     List<dynamic> ids = [];
@@ -153,7 +156,7 @@ class UniSphereService {
         .from('courses')
         .select('id,code,name,credits,semester')
         .inFilter('id', ids)
-        .order('code');
+        .order('code', ascending: true);
     return courses.map((row) => Map<String, dynamic>.from(row)).toList();
   }
 
@@ -330,7 +333,7 @@ class UniSphereService {
         .from('chat_messages')
         .select('id,role,content,metadata,created_at')
         .eq('conversation_id', conversationId)
-        .order('created_at');
+        .order('created_at', ascending: true); // oldest first, like a normal chat
     return rows.map((row) => Map<String, dynamic>.from(row)).toList();
   }
 

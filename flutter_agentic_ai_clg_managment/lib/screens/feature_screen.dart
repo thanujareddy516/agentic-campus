@@ -874,7 +874,7 @@ class _DataScreenState extends State<_DataScreen> {
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
               subtitle: Text(
-                '${_dayName(days, row['day_of_week'])}  •  ${row['start_time'] ?? ''}–${row['end_time'] ?? ''}\n'
+                '${_dayName(days, row['day_of_week'])}  •  ${_time(row['start_time'])}–${_time(row['end_time'])}\n'
                 '${_nested(row, 'courses', 'code', '')}  •  ${_nested(row, 'classrooms', 'name', 'Room TBD')}  •  ${_nested(row, 'profiles', 'full_name', 'Faculty TBD')}',
               ),
               isThreeLine: true,
@@ -1432,6 +1432,12 @@ String _date(dynamic value) {
   final parsed = DateTime.tryParse(value.toString());
   if (parsed == null) return value.toString();
   return '${parsed.year}-${parsed.month.toString().padLeft(2, '0')}-${parsed.day.toString().padLeft(2, '0')}';
+}
+
+/// Database times come as "10:00:00"; show them as "10:00".
+String _time(dynamic value) {
+  final text = value?.toString() ?? '';
+  return text.length >= 5 ? text.substring(0, 5) : text;
 }
 
 String _dayName(List<String> days, dynamic value) {

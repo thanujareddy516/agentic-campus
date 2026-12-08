@@ -1,6 +1,6 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-
+import '../attendance/attendance_screen.dart';
 import '../services/unisphere_service.dart';
 import 'sign_in_screen.dart';
 
@@ -56,6 +56,9 @@ class FeatureScreen extends StatelessWidget {
             'Supabase currently lets teachers view their timetable, but only an admin can add or change timetable entries.',
       );
     }
+    if (page == 'Attendance') {
+  return AttendanceScreen(profile: profile, service: service);
+}
     if (page == 'Unsupported') {
       return const _NoticeScreen(
         icon: Icons.pending_outlined,

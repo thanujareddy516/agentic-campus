@@ -197,6 +197,7 @@ class _UniSphereHomeState extends State<UniSphereHome> {
     'My Courses',
     if (role == 'teacher') 'My Students',
     'Timetable',
+    'Attendance',
     'Announcements',
     if ((role == 'teacher' || role == 'admin') &&
         widget.service.client != null)
@@ -313,7 +314,7 @@ class _UniSphereHomeState extends State<UniSphereHome> {
         ],
       ),
       body: FeatureScreen(
-        page: const {'Attendance', 'Assignments', 'Settings'}.contains(_page)
+        page: const {'Assignments', 'Settings'}.contains(_page)
             ? 'Unsupported'
             : _page,
         profile: widget.profile,

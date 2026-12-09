@@ -10,6 +10,7 @@ The loop (idea from aasurjya's AIAgent, using Nemotron's built-in tool calling):
 """
 
 import json
+import re
 from datetime import datetime, timedelta, timezone
 
 import openai
@@ -47,6 +48,33 @@ NO_LOOKUP_SPEC = {
         },
     },
 }
+
+
+ANY_UUID = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", re.I)
+ID_LABEL_LINE = re.compile(r"^[\s>*_`•\-–|]*[A-Za-z ]*\bid\b[\s*_`:\-–()\[\]]*$", re.I)
+
+
+def hide_internal_ids(text: str) -> str:
+    """Removes database ids (uuids) from an answer before the user sees it.
+
+    The AI needs ids to approve or cancel things, but people should never see
+    them. A line that was only an id label ("- **Leave ID:** 10b3...") is dropped.
+    """
+    if not ANY_UUID.search(text):
+        return text
+    lines = []
+    for line in text.splitlines():
+        if ANY_UUID.search(line):
+            # "(leave_id: 10b3...)", "ID: 10b3...", "`10b3...`" -> removed together with their label
+            line = re.sub(r"\s*[(\[]?\s*(?:[A-Za-z_ ]*\bid\b|leave_id|action_id)?\s*[:=#]?\s*`?"
+                          + ANY_UUID.pattern + r"`?\s*[)\]]?", " ", line, flags=re.I)
+            if ID_LABEL_LINE.match(line) or not re.search(r"[A-Za-z0-9]", line):
+                continue
+            line = re.sub(r"\(\s*\)|``|\[\s*\]", "", line)
+            line = re.sub(r"(?<=\S) {2,}(?=\S)", " ", line)
+            line = re.sub(r"([–—\-|•,])\s*\1", r"\1", line).rstrip()  # "Priya – – Family" -> "Priya – Family"
+        lines.append(line)
+    return "\n".join(lines).strip()
 
 
 def now_iso() -> str:
@@ -131,7 +159,7 @@ def chat(caller: Caller, message, conversation_id) -> dict:
 
         # Plain answer -> done.
         if not reply.tool_calls:
-            answer = (reply.content or "").strip() or "Sorry, I couldn't come up with an answer. Could you rephrase?"
+            answer = hide_internal_ids((reply.content or "").strip()) or "Sorry, I couldn't come up with an answer. Could you rephrase?"
             save_message(caller, conversation_id, "assistant", answer, {"tools_used": tools_used})
             return {"conversation_id": conversation_id, "reply": answer, "tools_used": tools_used, "pending_action": None}
 

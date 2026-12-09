@@ -132,13 +132,15 @@ def get_my_students(caller: Caller, args: dict) -> dict:
         return {"students": []}
     rows = (
         caller.db.table("student_enrollments")
-        .select("courses(code), profiles(full_name, roll_number)")
+        .select("section, courses(code, name), profiles(full_name, roll_number)")
         .in_("course_id", ids).eq("status", "active").execute().data
     )
     return {"students": [{
         "name": (e.get("profiles") or {}).get("full_name"),
         "roll_number": (e.get("profiles") or {}).get("roll_number"),
+        "section": e.get("section"),
         "course": (e.get("courses") or {}).get("code"),
+        "course_name": (e.get("courses") or {}).get("name"),
     } for e in rows]}
 
 
@@ -251,7 +253,8 @@ READ_TOOLS: dict[str, ReadTool] = {
         NO_PARAMS, get_pending_leave_requests),
     "get_my_students": ReadTool(
         ["teacher"],
-        "List students enrolled in the teacher's courses. Optionally filter by course code (e.g. CS301).",
+        "List students enrolled in the teacher's courses, including each student's section for that course. "
+        "Optionally filter by course code (e.g. CS301).",
         {"type": "object", "properties": {
             "course_code": {"type": "string", "description": "Course code, e.g. CS301. Omit for all courses."},
         }, "additionalProperties": False},

@@ -21,8 +21,8 @@ SUPABASE_SECRET_KEY = _required("SUPABASE_SECRET_KEY")            # server-only 
 
 # Nemotron (NVIDIA)
 NVIDIA_API_KEY = _required("NVIDIA_API_KEY")
-NVIDIA_BASE_URL = "https://integrate.api.nvidia.com/v1"
-MODEL = "nvidia/nemotron-3.5-lightning-30b-a3b"
+NVIDIA_BASE_URL = os.getenv("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1").strip().rstrip("/")
+MODEL = os.getenv("NVIDIA_MODEL", "nvidia/nemotron-3.5-lightning-30b-a3b").strip()
 
 # Agent limits
 MAX_STEPS = 5                # tool rounds per message (idea from aasurjya's agent)

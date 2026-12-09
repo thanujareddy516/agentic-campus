@@ -10,10 +10,7 @@ const _supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const _supabasePublishableKey = String.fromEnvironment(
   'SUPABASE_PUBLISHABLE_KEY',
 );
-const _backendUrl = String.fromEnvironment(
-  'BACKEND_URL',
-  defaultValue: '',
-);
+const _backendUrl = String.fromEnvironment('BACKEND_URL', defaultValue: '');
 const _demoMode = bool.fromEnvironment('DEMO_MODE');
 
 Future<void> main() async {
@@ -45,16 +42,46 @@ class UniSphereApp extends StatelessWidget {
       title: 'UniSphere',
       theme: ThemeData(
         useMaterial3: true,
-        scaffoldBackgroundColor: Colors.white,
-        colorScheme: ColorScheme.fromSeed(seedColor: blue),
+        scaffoldBackgroundColor: const Color(0xFFF5F7FB),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: blue,
+          surface: const Color(0xFFF5F7FB),
+        ),
         appBarTheme: const AppBarTheme(
-          backgroundColor: Colors.white,
+          backgroundColor: Color(0xFFF5F7FB),
           foregroundColor: navy,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
         ),
         cardTheme: CardThemeData(
           color: Colors.white,
-          elevation: 1,
+          surfaceTintColor: Colors.white,
+          elevation: 0,
           margin: const EdgeInsets.symmetric(vertical: 6),
+          shape: RoundedRectangleBorder(
+            side: const BorderSide(color: Color(0xFFE5E9F2)),
+            borderRadius: BorderRadius.circular(16),
+          ),
+        ),
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true,
+          fillColor: Colors.white,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: Color(0xFFD9DFEA)),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: Color(0xFFD9DFEA)),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide(color: blue, width: 1.5),
+          ),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 14,
+          ),
         ),
       ),
       home: demoMode
@@ -193,30 +220,36 @@ class _UniSphereHomeState extends State<UniSphereHome> {
   List<String> get _pages {
     final role = widget.profile['role']?.toString() ?? 'student';
     return [
-    if (widget.service.apiBaseUrl.isNotEmpty) 'AI Assistant',
-    'My Courses',
-    if (role == 'teacher') 'My Students',
-    'Timetable',
-    'Attendance',
-    'Announcements',
-    if ((role == 'teacher' || role == 'admin') &&
-        widget.service.client != null)
-      'Create Announcement',
-    if (role == 'teacher') 'Create Timetable',
-    if (role == 'student') 'Apply for Leave',
-    'Leave',
-    'Messages',
-    'Profile',
-    if (widget.profile['role'] == 'admin' &&
-        widget.service.apiBaseUrl.isNotEmpty)
-      'Manage Accounts',
+      if (widget.service.apiBaseUrl.isNotEmpty) 'AI Assistant',
+      'My Courses',
+      if (role == 'teacher') 'My Students',
+      'Timetable',
+      if (role == 'teacher' || role == 'admin') 'Manage Timetable',
+      if (role != 'teacher') 'Attendance',
+      'Announcements',
+      if ((role == 'teacher' || role == 'admin') &&
+          widget.service.client != null)
+        'Create Announcement',
+      'Coursework',
+      if (role == 'student') 'Apply for Leave',
+      'Leave',
+      'Messages',
+      'Profile',
+      if (widget.profile['role'] == 'admin' &&
+          widget.service.apiBaseUrl.isNotEmpty)
+        'Manage Accounts',
     ];
   }
 
   String _pageLabel(String page, String role) {
+    if (page == 'My Courses' && role == 'teacher') return 'Courses I Teach';
+    if (page == 'My Courses' && role == 'admin') return 'Courses & Sections';
     if (page == 'Timetable' && role == 'teacher') return 'Teaching Timetable';
     if (page == 'Timetable' && role == 'admin') return 'Campus Timetable';
     if (page == 'Timetable') return 'My Timetable';
+    if (page == 'Manage Timetable' && role == 'teacher')
+      return 'Create Timetable';
+    if (page == 'Attendance' && role == 'admin') return 'Student Attendance';
     if (page == 'Leave' && role != 'student') return 'Review Leave';
     if (page == 'Leave') return 'My Leave Requests';
     return page;
@@ -228,6 +261,7 @@ class _UniSphereHomeState extends State<UniSphereHome> {
     final role = widget.profile['role']?.toString() ?? 'student';
     return Scaffold(
       drawer: Drawer(
+        backgroundColor: const Color(0xFFFCFCFE),
         child: SafeArea(
           child: Column(
             children: [
@@ -313,13 +347,24 @@ class _UniSphereHomeState extends State<UniSphereHome> {
           ),
         ],
       ),
-      body: FeatureScreen(
-        page: const {'Assignments', 'Settings'}.contains(_page)
-            ? 'Unsupported'
-            : _page,
-        profile: widget.profile,
-        service: widget.service,
-      ),
+      body: _page == 'AI Assistant'
+          ? FeatureScreen(
+              page: _page,
+              profile: widget.profile,
+              service: widget.service,
+            )
+          : Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1200),
+                child: FeatureScreen(
+                  page: const {'Settings'}.contains(_page)
+                      ? 'Unsupported'
+                      : _page,
+                  profile: widget.profile,
+                  service: widget.service,
+                ),
+              ),
+            ),
     );
   }
 }
@@ -368,8 +413,6 @@ IconData _iconFor(String item) {
       return Icons.auto_awesome;
     case 'Attendance':
       return Icons.fact_check_outlined;
-    case 'Assignments':
-      return Icons.assignment_outlined;
     case 'Timetable':
       return Icons.calendar_month;
     case 'My Courses':
@@ -379,7 +422,10 @@ IconData _iconFor(String item) {
     case 'Create Announcement':
       return Icons.campaign_outlined;
     case 'Create Timetable':
+    case 'Manage Timetable':
       return Icons.edit_calendar_outlined;
+    case 'Coursework':
+      return Icons.assignment_outlined;
     case 'Apply for Leave':
       return Icons.event_available_outlined;
     case 'Announcements':

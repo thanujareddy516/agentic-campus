@@ -1,8 +1,12 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+
 import '../attendance/attendance_screen.dart';
 import '../services/unisphere_service.dart';
+import 'coursework_screen.dart';
+import 'role_course_screens.dart';
 import 'sign_in_screen.dart';
+import 'timetable_editor_screen.dart';
 
 class FeatureScreen extends StatelessWidget {
   const FeatureScreen({
@@ -23,8 +27,7 @@ class FeatureScreen extends StatelessWidget {
         return const _NoticeScreen(
           icon: Icons.cloud_off_outlined,
           title: 'AI assistant is paused',
-          message:
-              'The other UniSphere screens can use Supabase directly. Add BACKEND_URL when the AI service is ready.',
+          message: 'The other UniSphere screens can use Supabase directly. Add BACKEND_URL when the AI service is ready.',
         );
       }
       return AiAssistantScreen(
@@ -32,7 +35,13 @@ class FeatureScreen extends StatelessWidget {
         role: profile['role']?.toString() ?? 'student',
       );
     }
-    if (page == 'My Courses' || page == 'My Students') {
+    if (page == 'My Students') {
+      return TeacherStudentsScreen(service: service);
+    }
+    if (page == 'My Courses' && profile['role'] == 'admin') {
+      return AdminCourseSectionsScreen(service: service);
+    }
+    if (page == 'My Courses') {
       return _RoleDataScreen(
         page: page,
         role: profile['role']?.toString() ?? 'student',
@@ -48,17 +57,18 @@ class FeatureScreen extends StatelessWidget {
     if (page == 'Apply for Leave') {
       return _LeaveForm(service: service);
     }
-    if (page == 'Create Timetable') {
-      return const _NoticeScreen(
-        icon: Icons.calendar_month,
-        title: 'Timetable editing is admin-only',
-        message:
-            'Supabase currently lets teachers view their timetable, but only an admin can add or change timetable entries.',
+    if (page == 'Manage Timetable') {
+      return TimetableEditorScreen(
+        role: profile['role']?.toString() ?? 'student',
+        service: service,
       );
     }
+    if (page == 'Coursework') {
+      return CourseworkScreen(profile: profile, service: service);
+    }
     if (page == 'Attendance') {
-  return AttendanceScreen(profile: profile, service: service);
-}
+      return AttendanceScreen(profile: profile, service: service);
+    }
     if (page == 'Unsupported') {
       return const _NoticeScreen(
         icon: Icons.pending_outlined,
@@ -71,7 +81,11 @@ class FeatureScreen extends StatelessWidget {
 }
 
 class _RoleDataScreen extends StatefulWidget {
-  const _RoleDataScreen({required this.page, required this.role, required this.service});
+  const _RoleDataScreen({
+    required this.page,
+    required this.role,
+    required this.service,
+  });
   final String page;
   final String role;
   final UniSphereService service;
@@ -95,7 +109,9 @@ class _RoleDataScreenState extends State<_RoleDataScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<List<Map<String, dynamic>>>(
+  Widget build(
+    BuildContext context,
+  ) => FutureBuilder<List<Map<String, dynamic>>>(
     future: _data,
     builder: (context, snapshot) {
       if (snapshot.connectionState == ConnectionState.waiting) {
@@ -118,15 +134,40 @@ class _RoleDataScreenState extends State<_RoleDataScreen> {
         );
       }
       return ListView(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
         children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  widget.role == 'teacher' ? 'Courses I Teach' : 'My Courses',
+                  style: const TextStyle(
+                    fontSize: 24,
+                    color: navy,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  widget.role == 'teacher'
+                      ? 'Courses assigned to your teaching timetable.'
+                      : 'Courses in your active enrollments.',
+                  style: TextStyle(color: Colors.blueGrey.shade700),
+                ),
+              ],
+            ),
+          ),
           for (final row in rows)
             Card(
               child: ListTile(
                 leading: CircleAvatar(
                   backgroundColor: const Color(0xFFEAF0FF),
                   child: Icon(
-                    widget.page == 'My Students' ? Icons.person_outline : Icons.menu_book,
+                    widget.page == 'My Students'
+                        ? Icons.person_outline
+                        : Icons.menu_book,
                     color: blue,
                   ),
                 ),
@@ -177,7 +218,10 @@ class _AnnouncementFormState extends State<_AnnouncementForm> {
       setState(() => _message = 'Add a title and announcement message.');
       return;
     }
-    setState(() { _saving = true; _message = null; });
+    setState(() {
+      _saving = true;
+      _message = null;
+    });
     try {
       await widget.service.createAnnouncement(
         title: _title.text.trim(),
@@ -196,13 +240,38 @@ class _AnnouncementFormState extends State<_AnnouncementForm> {
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.all(22),
     children: [
-      const Text('Create an announcement', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: navy)),
+      const Text(
+        'Create an announcement',
+        style: TextStyle(
+          fontSize: 22,
+          fontWeight: FontWeight.bold,
+          color: navy,
+        ),
+      ),
       const SizedBox(height: 8),
-      const Text('Choose a course to notify its students, or choose Everyone.', style: TextStyle(color: Colors.blueGrey)),
+      const Text(
+        'Choose a course to notify its students, or choose Everyone.',
+        style: TextStyle(color: Colors.blueGrey),
+      ),
       const SizedBox(height: 18),
-      TextField(controller: _title, decoration: const InputDecoration(labelText: 'Title', border: OutlineInputBorder())),
+      TextField(
+        controller: _title,
+        decoration: const InputDecoration(
+          labelText: 'Title',
+          border: OutlineInputBorder(),
+        ),
+      ),
       const SizedBox(height: 12),
-      TextField(controller: _body, minLines: 4, maxLines: 8, decoration: const InputDecoration(labelText: 'Announcement', border: OutlineInputBorder(), alignLabelWithHint: true)),
+      TextField(
+        controller: _body,
+        minLines: 4,
+        maxLines: 8,
+        decoration: const InputDecoration(
+          labelText: 'Announcement',
+          border: OutlineInputBorder(),
+          alignLabelWithHint: true,
+        ),
+      ),
       const SizedBox(height: 12),
       FutureBuilder<List<Map<String, dynamic>>>(
         future: _courses,
@@ -210,19 +279,36 @@ class _AnnouncementFormState extends State<_AnnouncementForm> {
           final courses = snapshot.data ?? [];
           return DropdownButtonFormField<String?>(
             initialValue: _courseId,
-            decoration: const InputDecoration(labelText: 'Audience', border: OutlineInputBorder()),
+            decoration: const InputDecoration(
+              labelText: 'Audience',
+              border: OutlineInputBorder(),
+            ),
             items: [
-              const DropdownMenuItem<String?>(value: null, child: Text('Everyone')),
+              const DropdownMenuItem<String?>(
+                value: null,
+                child: Text('Everyone'),
+              ),
               for (final course in courses)
-                DropdownMenuItem<String?>(value: course['id']?.toString(), child: Text('${course['code']} — ${course['name']}')),
+                DropdownMenuItem<String?>(
+                  value: course['id']?.toString(),
+                  child: Text('${course['code']} — ${course['name']}'),
+                ),
             ],
             onChanged: (value) => setState(() => _courseId = value),
           );
         },
       ),
       const SizedBox(height: 14),
-      FilledButton.icon(onPressed: _saving ? null : _save, icon: const Icon(Icons.campaign_outlined), label: Text(_saving ? 'Publishing…' : 'Publish announcement')),
-      if (_message != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_message!)),
+      FilledButton.icon(
+        onPressed: _saving ? null : _save,
+        icon: const Icon(Icons.campaign_outlined),
+        label: Text(_saving ? 'Publishing…' : 'Publish announcement'),
+      ),
+      if (_message != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Text(_message!),
+        ),
     ],
   );
 
@@ -250,11 +336,18 @@ class _LeaveFormState extends State<_LeaveForm> {
   String? _message;
 
   Future<void> _submit() async {
-    if (_from.text.trim().isEmpty || _to.text.trim().isEmpty || _reason.text.trim().isEmpty) {
-      setState(() => _message = 'Enter both dates and a reason. Use YYYY-MM-DD.');
+    if (_from.text.trim().isEmpty ||
+        _to.text.trim().isEmpty ||
+        _reason.text.trim().isEmpty) {
+      setState(
+        () => _message = 'Enter both dates and a reason. Use YYYY-MM-DD.',
+      );
       return;
     }
-    setState(() { _saving = true; _message = null; });
+    setState(() {
+      _saving = true;
+      _message = null;
+    });
     try {
       await widget.service.applyForLeave(
         fromDate: _from.text.trim(),
@@ -273,16 +366,52 @@ class _LeaveFormState extends State<_LeaveForm> {
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.all(22),
     children: [
-      const Text('Apply for leave', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: navy)),
+      const Text(
+        'Apply for leave',
+        style: TextStyle(
+          fontSize: 22,
+          fontWeight: FontWeight.bold,
+          color: navy,
+        ),
+      ),
       const SizedBox(height: 16),
-      TextField(controller: _from, decoration: const InputDecoration(labelText: 'First day (YYYY-MM-DD)', border: OutlineInputBorder())),
+      TextField(
+        controller: _from,
+        decoration: const InputDecoration(
+          labelText: 'First day (YYYY-MM-DD)',
+          border: OutlineInputBorder(),
+        ),
+      ),
       const SizedBox(height: 12),
-      TextField(controller: _to, decoration: const InputDecoration(labelText: 'Last day (YYYY-MM-DD)', border: OutlineInputBorder())),
+      TextField(
+        controller: _to,
+        decoration: const InputDecoration(
+          labelText: 'Last day (YYYY-MM-DD)',
+          border: OutlineInputBorder(),
+        ),
+      ),
       const SizedBox(height: 12),
-      TextField(controller: _reason, minLines: 3, maxLines: 5, decoration: const InputDecoration(labelText: 'Reason', border: OutlineInputBorder(), alignLabelWithHint: true)),
+      TextField(
+        controller: _reason,
+        minLines: 3,
+        maxLines: 5,
+        decoration: const InputDecoration(
+          labelText: 'Reason',
+          border: OutlineInputBorder(),
+          alignLabelWithHint: true,
+        ),
+      ),
       const SizedBox(height: 14),
-      FilledButton.icon(onPressed: _saving ? null : _submit, icon: const Icon(Icons.send_outlined), label: Text(_saving ? 'Sending…' : 'Send leave request')),
-      if (_message != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_message!)),
+      FilledButton.icon(
+        onPressed: _saving ? null : _submit,
+        icon: const Icon(Icons.send_outlined),
+        label: Text(_saving ? 'Sending…' : 'Send leave request'),
+      ),
+      if (_message != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Text(_message!),
+        ),
     ],
   );
 
@@ -296,7 +425,11 @@ class _LeaveFormState extends State<_LeaveForm> {
 }
 
 class AiAssistantScreen extends StatefulWidget {
-  const AiAssistantScreen({required this.service, required this.role, super.key});
+  const AiAssistantScreen({
+    required this.service,
+    required this.role,
+    super.key,
+  });
   final UniSphereService service;
   final String role;
 
@@ -766,11 +899,23 @@ class _DataScreenState extends State<_DataScreen> {
     final accepted = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(decision == 'cancel' ? 'Cancel this request?' : '${decision == 'approved' ? 'Approve' : 'Reject'} this request?'),
-        content: Text('${_nested(row, 'profiles', 'full_name', 'Student')} • ${_date(row['from_date'])} to ${_date(row['to_date'])}'),
+        title: Text(
+          decision == 'cancel'
+              ? 'Cancel this request?'
+              : '${decision == 'approved' ? 'Approve' : 'Reject'} this request?',
+        ),
+        content: Text(
+          '${_nested(row, 'profiles', 'full_name', 'Student')} • ${_date(row['from_date'])} to ${_date(row['to_date'])}',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Go back')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Confirm')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Go back'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Confirm'),
+          ),
         ],
       ),
     );
@@ -779,16 +924,112 @@ class _DataScreenState extends State<_DataScreen> {
       if (decision == 'cancel') {
         await widget.service.cancelLeaveRequest(requestId);
       } else {
-        await widget.service.reviewLeaveRequest(requestId: requestId, decision: decision);
+        await widget.service.reviewLeaveRequest(
+          requestId: requestId,
+          decision: decision,
+        );
       }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(decision == 'cancel' ? 'Leave request cancelled.' : 'Leave request $decision.')),
+        SnackBar(
+          content: Text(
+            decision == 'cancel'
+                ? 'Leave request cancelled.'
+                : 'Leave request $decision.',
+          ),
+        ),
       );
       _reload();
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_messageFor(error))));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(_messageFor(error))));
+    }
+  }
+
+  Future<void> _editAnnouncement(Map<String, dynamic> row) async {
+    final title = TextEditingController(text: row['title']?.toString() ?? '');
+    final body = TextEditingController(text: row['body']?.toString() ?? '');
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Edit announcement'),
+        content: SizedBox(
+          width: 440,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: title,
+                decoration: const InputDecoration(labelText: 'Title'),
+              ),
+              TextField(
+                controller: body,
+                minLines: 3,
+                maxLines: 6,
+                decoration: const InputDecoration(labelText: 'Announcement'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (save == true) {
+      try {
+        await widget.service.updateAnnouncement(
+          id: row['id'].toString(),
+          title: title.text.trim(),
+          body: body.text.trim(),
+        );
+        _reload();
+      } catch (error) {
+        if (mounted)
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Could not update announcement: $error')),
+          );
+      }
+    }
+    title.dispose();
+    body.dispose();
+  }
+
+  Future<void> _deleteAnnouncement(Map<String, dynamic> row) async {
+    final answer = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete announcement?'),
+        content: Text(row['title']?.toString() ?? ''),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (answer != true) return;
+    try {
+      await widget.service.deleteAnnouncement(row['id'].toString());
+      _reload();
+    } catch (error) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not delete announcement: $error')),
+        );
     }
   }
 
@@ -907,6 +1148,25 @@ class _DataScreenState extends State<_DataScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(row['body']?.toString() ?? ''),
+                if (widget.profile['role'] == 'admin' ||
+                    row['author_id']?.toString() == widget.service.userId)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Wrap(
+                      children: [
+                        IconButton(
+                          tooltip: 'Edit announcement',
+                          onPressed: () => _editAnnouncement(row),
+                          icon: const Icon(Icons.edit_outlined),
+                        ),
+                        IconButton(
+                          tooltip: 'Delete announcement',
+                          onPressed: () => _deleteAnnouncement(row),
+                          icon: const Icon(Icons.delete_outline),
+                        ),
+                      ],
+                    ),
+                  ),
                 const SizedBox(height: 10),
                 Text(
                   '${_nested(row, 'courses', 'code', 'Everyone')}  •  ${_nested(row, 'profiles', 'full_name', 'University')}  •  ${_date(row['created_at'])}',
@@ -957,7 +1217,8 @@ class _DataScreenState extends State<_DataScreen> {
                   )
                 : PopupMenuButton<String>(
                     tooltip: 'Review request',
-                    onSelected: (decision) => _changeLeaveRequest(row, decision),
+                    onSelected: (decision) =>
+                        _changeLeaveRequest(row, decision),
                     itemBuilder: (context) => const [
                       PopupMenuItem(value: 'approved', child: Text('Approve')),
                       PopupMenuItem(value: 'rejected', child: Text('Reject')),
@@ -1105,10 +1366,7 @@ class _AccountManagementState extends State<_AccountManagement> {
       return;
     }
 
-    final body = <String, dynamic>{
-      'action': _action,
-      'email': email,
-    };
+    final body = <String, dynamic>{'action': _action, 'email': email};
     if (_action == 'create_user') {
       body.addAll({
         'password': _password.text,

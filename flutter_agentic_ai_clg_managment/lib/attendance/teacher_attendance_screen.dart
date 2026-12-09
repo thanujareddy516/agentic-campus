@@ -22,6 +22,7 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
   final Set<String> _confirmed = {};
 
   String? _courseId;
+  String? _sessionId;
   String _status = '';
   bool _scanning = false;
 
@@ -43,18 +44,39 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
         final data = Map<String, dynamic>.from(call.arguments as Map);
         final roll = RollBeacon.decodeCheckIn(data['payload'] as List<int>);
         if (roll != null) {
-          setState(() {
-            _seen.add(roll);
-            _confirmed.add(roll);
-          });
+          await _saveCheckIn(roll);
         }
       }
     });
   }
 
+  Future<void> _saveCheckIn(String roll) async {
+    final sessionId = _sessionId;
+    if (sessionId == null) return;
+    try {
+      await widget.service.recordAttendanceCheckIn(
+        sessionId: sessionId,
+        rollNumber: roll,
+      );
+      if (mounted) {
+        setState(() {
+          _seen.add(roll);
+          _confirmed.add(roll);
+          _status = 'Attendance saved for $roll.';
+        });
+      }
+    } catch (error) {
+      if (mounted)
+        setState(() => _status = 'Could not save attendance for $roll: $error');
+    }
+  }
+
   @override
   void dispose() {
     _channel.invokeMethod('stop');
+    if (_sessionId != null) {
+      widget.service.closeAttendanceSession(_sessionId!).catchError((_) {});
+    }
     _channel.setMethodCallHandler(null);
     super.dispose();
   }
@@ -64,6 +86,7 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
 
     try {
       await _channel.invokeMethod('startTeacherServer');
+      _sessionId = await widget.service.startAttendanceSession(_courseId!);
       await _channel.invokeMethod('startRollScan');
       if (mounted) {
         setState(() {
@@ -74,18 +97,45 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
         });
       }
     } on PlatformException catch (e) {
+      if (_sessionId != null)
+        await widget.service.closeAttendanceSession(_sessionId!);
+      _sessionId = null;
       if (mounted) setState(() => _status = e.message ?? 'Bluetooth failed.');
     } on MissingPluginException {
-      if (mounted) setState(() => _status = 'Bluetooth setup is not added yet.');
+      if (_sessionId != null)
+        await widget.service.closeAttendanceSession(_sessionId!);
+      _sessionId = null;
+      if (mounted)
+        setState(() => _status = 'Bluetooth setup is not added yet.');
+    } catch (error) {
+      if (_sessionId != null)
+        await widget.service.closeAttendanceSession(_sessionId!);
+      _sessionId = null;
+      if (mounted)
+        setState(() => _status = 'Could not start attendance: $error');
     }
   }
 
   Future<void> _stop() async {
     await _channel.invokeMethod('stop');
+    final sessionId = _sessionId;
+    var closeError = false;
+    if (sessionId != null) {
+      try {
+        await widget.service.closeAttendanceSession(sessionId);
+      } catch (error) {
+        closeError = true;
+        if (mounted)
+          setState(
+            () => _status = 'Attendance session could not close: $error',
+          );
+      }
+    }
+    _sessionId = null;
     if (mounted) {
       setState(() {
         _scanning = false;
-        _status = 'Scan stopped.';
+        if (!closeError) _status = 'Scan stopped.';
       });
     }
   }
@@ -98,7 +148,9 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
       future: _courses,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
-          return Center(child: Text('Could not load courses: ${snapshot.error}'));
+          return Center(
+            child: Text('Could not load courses: ${snapshot.error}'),
+          );
         }
         if (!snapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
@@ -106,7 +158,9 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
 
         final courses = snapshot.data!;
         if (courses.isEmpty) {
-          return const Center(child: Text('No courses are assigned to this teacher.'));
+          return const Center(
+            child: Text('No courses are assigned to this teacher.'),
+          );
         }
 
         return ListView(

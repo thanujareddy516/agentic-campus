@@ -10,8 +10,9 @@ The backend has two parts:
 The AI is NVIDIA's `nemotron-3.5-lightning-30b-a3b`. The server calls it through the normal
 `openai` Python library, and the AI uses tool calling.
 
-Attendance (Wi-Fi and face) isn't part of this backend. The attendance pair builds it on the
-same Supabase project.
+The Flutter app uses Supabase directly for academic data. Student attendance sessions,
+assignment submissions, and private course files are stored in Supabase using the latest
+database migration. Teacher self check-in is not included yet.
 
 ```
 Flutter app ──(login, simple reads)──────────────────────► Supabase database
@@ -57,7 +58,7 @@ running:
 | `app/tools.py` | **Read tools**, such as the timetable and announcements. They run immediately. |
 | `app/actions.py` | **Action tools**, such as applying for leave. They only run after the user presses Confirm. |
 | `app/prompt.py` | The AI's rules: use the tools, never make things up, stay on university topics. |
-| `app/model.py` | Calls Nemotron (the same code as the example on build.nvidia.com). |
+| `app/model.py` | Calls Nemotron, polls accepted long-running requests, and turns provider errors into safe app messages. |
 | `app/helpers.py` | Helpers for dates, text and finding a user's courses |
 | `app/admin_users.py` | The Dean's tools: create accounts, reset passwords, deactivate accounts |
 | `supabase/migrations/` | The database: tables and security rules (SQL) |
@@ -149,7 +150,9 @@ Every error looks like `{ "error": "message you can show the user" }`.
 | 404 | The conversation or action wasn't found (or belongs to someone else) |
 | 409 / 410 | The action was already used or cancelled / has expired. The reply includes `action.status`. |
 | 429 | The user has sent 100 messages in the last 24 hours |
-| 503 | The AI is busy (Nemotron rate limit). Try again shortly. |
+| 502 | Nemotron returned an invalid or unsuccessful response |
+| 503 | Nemotron is busy, unreachable, or its key is not accepted |
+| 504 | Nemotron did not respond before the timeout |
 
 ### What the AI can do, by role
 
@@ -261,5 +264,8 @@ SUPABASE_URL=https://hiiflkjmwcssewanewuq.supabase.co
 SUPABASE_PUBLISHABLE_KEY=sb_publishable_…     # safe: the same key the app uses
 SUPABASE_SECRET_KEY=sb_secret_…               # SERVER ONLY: full database access
 NVIDIA_API_KEY=nvapi-…                        # from build.nvidia.com
+# Optional overrides; defaults use NVIDIA's hosted Nemotron endpoint and model
+NVIDIA_BASE_URL=https://integrate.api.nvidia.com/v1
+NVIDIA_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b
 TEST_PASSWORD=pass1,pass2,pass3               # test users' passwords (for scripts/test_agent.py)
 ```

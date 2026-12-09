@@ -1,0 +1,651 @@
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../services/unisphere_service.dart';
+
+class AssignmentsScreen extends StatefulWidget {
+  const AssignmentsScreen({
+    required this.profile,
+    required this.service,
+    super.key,
+  });
+
+  final Map<String, dynamic> profile;
+  final UniSphereService service;
+
+  @override
+  State<AssignmentsScreen> createState() => _AssignmentsScreenState();
+}
+
+class _AssignmentsScreenState extends State<AssignmentsScreen> {
+  final _title = TextEditingController();
+  final _description = TextEditingController();
+  late Future<List<Map<String, dynamic>>> _assignments;
+  late Future<List<Map<String, dynamic>>> _courses;
+  String? _courseId;
+  DateTime _dueAt = DateTime.now().add(const Duration(days: 7));
+  bool _saving = false;
+
+  String get _role => widget.profile['role']?.toString() ?? 'student';
+  bool get _canCreate => _role == 'teacher' || _role == 'admin';
+
+  @override
+  void initState() {
+    super.initState();
+    _assignments = widget.service.loadAssignments();
+    _courses = widget.service.loadMyCourses(_role);
+  }
+
+  Future<void> _reload() async {
+    setState(() => _assignments = widget.service.loadAssignments());
+  }
+
+  Future<void> _createAssignment() async {
+    if (_courseId == null || _title.text.trim().isEmpty) return;
+    setState(() => _saving = true);
+    try {
+      await widget.service.createAssignment(
+        courseId: _courseId!,
+        title: _title.text.trim(),
+        description: _description.text.trim(),
+        dueAt: _dueAt,
+      );
+      _title.clear();
+      _description.clear();
+      await _reload();
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Assignment published.')));
+      }
+    } catch (error) {
+      _showError(error);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _submit(Map<String, dynamic> assignment) async {
+    final submission = await showDialog<_SubmissionData>(
+      context: context,
+      builder: (context) => const _SubmissionDialog(),
+    );
+    if (submission == null) return;
+
+    try {
+      await widget.service.submitAssignment(
+        assignmentId: assignment['id'].toString(),
+        courseId: assignment['course_id'].toString(),
+        response: submission.response,
+        fileName: submission.fileName,
+        fileBytes: submission.fileBytes,
+      );
+      await _reload();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Your work was submitted.')),
+        );
+      }
+    } catch (error) {
+      _showError(error);
+    }
+  }
+
+  Future<void> _showSubmissions(Map<String, dynamic> assignment) async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) =>
+          _SubmissionsDialog(service: widget.service, assignment: assignment),
+    );
+  }
+
+  Future<void> _deleteAssignment(Map<String, dynamic> assignment) async {
+    final shouldDelete = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete assignment?'),
+        content: const Text('Its submissions will also be removed.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (shouldDelete != true) return;
+    try {
+      await widget.service.deleteAssignment(assignment['id'].toString());
+      await _reload();
+    } catch (error) {
+      _showError(error);
+    }
+  }
+
+  Future<void> _chooseDueDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _dueAt,
+      firstDate: DateTime.now(),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+    );
+    if (picked == null) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_dueAt),
+    );
+    if (time == null) return;
+    setState(() {
+      _dueAt = DateTime(
+        picked.year,
+        picked.month,
+        picked.day,
+        time.hour,
+        time.minute,
+      );
+    });
+  }
+
+  void _showError(Object error) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Could not complete this action: $error')),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(18),
+      children: [
+        if (_canCreate) _createForm(),
+        const SizedBox(height: 10),
+        FutureBuilder<List<Map<String, dynamic>>>(
+          future: _assignments,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            if (snapshot.hasError) {
+              return _SimpleError(error: snapshot.error!, onRetry: _reload);
+            }
+            final rows = snapshot.data ?? [];
+            if (rows.isEmpty) {
+              return const Center(
+                child: Text('No assignments have been posted.'),
+              );
+            }
+            return Column(
+              children: [
+                for (final assignment in rows) _assignmentCard(assignment),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _createForm() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Create an assignment',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 12),
+            FutureBuilder<List<Map<String, dynamic>>>(
+              future: _courses,
+              builder: (context, snapshot) {
+                if (snapshot.hasError)
+                  return Text('Could not load courses: ${snapshot.error}');
+                if (!snapshot.hasData) return const LinearProgressIndicator();
+                final courses = snapshot.data!;
+                if (courses.isEmpty)
+                  return const Text('No courses are assigned to this account.');
+                _courseId ??= courses.first['id'].toString();
+                return DropdownButtonFormField<String>(
+                  value: _courseId,
+                  decoration: const InputDecoration(labelText: 'Course'),
+                  items: [
+                    for (final course in courses)
+                      DropdownMenuItem(
+                        value: course['id'].toString(),
+                        child: Text('${course['code']}  ${course['name']}'),
+                      ),
+                  ],
+                  onChanged: (value) => setState(() => _courseId = value),
+                );
+              },
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _title,
+              decoration: const InputDecoration(labelText: 'Assignment title'),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _description,
+              minLines: 2,
+              maxLines: 4,
+              decoration: const InputDecoration(labelText: 'Instructions'),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: Text('Due: ${_dueAt.toLocal()}'.split('.').first),
+                ),
+                TextButton(
+                  onPressed: _chooseDueDate,
+                  child: const Text('Change due date'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            FilledButton.icon(
+              onPressed: _saving ? null : _createAssignment,
+              icon: const Icon(Icons.publish),
+              label: Text(_saving ? 'Publishing...' : 'Publish assignment'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _assignmentCard(Map<String, dynamic> assignment) {
+    final course = assignment['courses'];
+    final courseName = course is Map
+        ? '${course['code'] ?? ''}  ${course['name'] ?? ''}'
+        : 'Course';
+    final isLate =
+        DateTime.tryParse(assignment['due_at']?.toString() ?? '')
+            ?.isBefore(DateTime.now()) ??
+        false;
+    final mayDelete =
+        _role == 'admin' ||
+        assignment['created_by']?.toString() ==
+            widget.profile['id']?.toString();
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              assignment['title']?.toString() ?? '',
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 4),
+            Text(courseName, style: const TextStyle(color: Colors.blueGrey)),
+            const SizedBox(height: 8),
+            Text(assignment['description']?.toString() ?? ''),
+            const SizedBox(height: 8),
+            Text(
+              'Due: ${assignment['due_at'] ?? ''}${isLate ? '  (past due)' : ''}',
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              children: [
+                if (_role == 'student')
+                  FilledButton.icon(
+                    onPressed: () => _submit(assignment),
+                    icon: const Icon(Icons.upload_file),
+                    label: const Text('Submit work'),
+                  ),
+                if (_role == 'teacher' || _role == 'admin')
+                  OutlinedButton.icon(
+                    onPressed: () => _showSubmissions(assignment),
+                    icon: const Icon(Icons.inbox_outlined),
+                    label: const Text('View submissions'),
+                  ),
+                if (mayDelete)
+                  IconButton(
+                    tooltip: 'Delete assignment',
+                    onPressed: () => _deleteAssignment(assignment),
+                    icon: const Icon(Icons.delete_outline),
+                  ),
+              ],
+            ),
+            if (_role == 'student')
+              FutureBuilder<Map<String, dynamic>?>(
+                future: widget.service.loadMySubmission(
+                  assignment['id'].toString(),
+                ),
+                builder: (context, snapshot) {
+                  if (!snapshot.hasData || snapshot.data == null)
+                    return const SizedBox.shrink();
+                  final submission = snapshot.data!;
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      'Submitted ${submission['submitted_at'] ?? ''}  •  Grade: ${submission['grade'] ?? 'Not reviewed'}',
+                    ),
+                  );
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _description.dispose();
+    super.dispose();
+  }
+}
+
+class _SubmissionData {
+  const _SubmissionData(this.response, this.fileName, this.fileBytes);
+
+  final String response;
+  final String? fileName;
+  final Uint8List? fileBytes;
+}
+
+class _SubmissionDialog extends StatefulWidget {
+  const _SubmissionDialog();
+
+  @override
+  State<_SubmissionDialog> createState() => _SubmissionDialogState();
+}
+
+class _SubmissionDialogState extends State<_SubmissionDialog> {
+  final _response = TextEditingController();
+  String? _fileName;
+  Uint8List? _fileBytes;
+
+  Future<void> _pickFile() async {
+    final result = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: [
+        'pdf',
+        'doc',
+        'docx',
+        'ppt',
+        'pptx',
+        'txt',
+        'png',
+        'jpg',
+        'jpeg',
+      ],
+      withData: true,
+    );
+    if (result == null || result.files.isEmpty) return;
+    final file = result.files.single;
+    if (file.size > 15 * 1024 * 1024) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Please choose a file smaller than 15 MB.'),
+          ),
+        );
+      return;
+    }
+    setState(() {
+      _fileName = file.name;
+      _fileBytes = file.bytes;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Submit your work'),
+    content: SizedBox(
+      width: 440,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _response,
+            onChanged: (_) => setState(() {}),
+            minLines: 4,
+            maxLines: 7,
+            decoration: const InputDecoration(
+              labelText: 'Your answer or notes',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: _pickFile,
+            icon: const Icon(Icons.attach_file),
+            label: Text(_fileName ?? 'Attach a file (optional)'),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        onPressed: _response.text.trim().isEmpty && _fileBytes == null
+            ? null
+            : () => Navigator.pop(
+                context,
+                _SubmissionData(_response.text.trim(), _fileName, _fileBytes),
+              ),
+        child: const Text('Submit'),
+      ),
+    ],
+  );
+
+  @override
+  void dispose() {
+    _response.dispose();
+    super.dispose();
+  }
+}
+
+class _SubmissionsDialog extends StatefulWidget {
+  const _SubmissionsDialog({required this.service, required this.assignment});
+
+  final UniSphereService service;
+  final Map<String, dynamic> assignment;
+
+  @override
+  State<_SubmissionsDialog> createState() => _SubmissionsDialogState();
+}
+
+class _SubmissionsDialogState extends State<_SubmissionsDialog> {
+  late Future<List<Map<String, dynamic>>> _submissions;
+
+  @override
+  void initState() {
+    super.initState();
+    _reload();
+  }
+
+  void _reload() {
+    _submissions = widget.service.loadSubmissions(
+      widget.assignment['id'].toString(),
+    );
+  }
+
+  Future<void> _grade(Map<String, dynamic> submission) async {
+    final grade = TextEditingController(
+      text: submission['grade']?.toString() ?? '',
+    );
+    final feedback = TextEditingController(
+      text: submission['feedback']?.toString() ?? '',
+    );
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Review submission'),
+        content: SizedBox(
+          width: 360,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: grade,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(
+                  labelText: 'Grade (0 to 100)',
+                ),
+              ),
+              TextField(
+                controller: feedback,
+                minLines: 2,
+                maxLines: 4,
+                decoration: const InputDecoration(labelText: 'Feedback'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (save != true) return;
+    try {
+      await widget.service.gradeSubmission(
+        id: submission['id'].toString(),
+        grade: grade.text.trim(),
+        feedback: feedback.text.trim(),
+      );
+      if (mounted) setState(_reload);
+    } catch (error) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not save review: $error')),
+        );
+    } finally {
+      grade.dispose();
+      feedback.dispose();
+    }
+  }
+
+  Future<void> _openFile(String? path) async {
+    if (path == null || path.isEmpty) return;
+    try {
+      final url = await widget.service.createFileLink(path);
+      await launchUrl(Uri.parse(url), mode: LaunchMode.platformDefault);
+    } catch (error) {
+      if (mounted)
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Could not open file: $error')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text('Submissions: ${widget.assignment['title']}'),
+    content: SizedBox(
+      width: 620,
+      height: 440,
+      child: FutureBuilder<List<Map<String, dynamic>>>(
+        future: _submissions,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting)
+            return const Center(child: CircularProgressIndicator());
+          if (snapshot.hasError)
+            return Center(
+              child: Text('Could not load submissions: ${snapshot.error}'),
+            );
+          final rows = snapshot.data ?? [];
+          if (rows.isEmpty)
+            return const Center(child: Text('No students have submitted yet.'));
+          return ListView(
+            children: [
+              for (final row in rows)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _studentName(row),
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(row['response']?.toString() ?? ''),
+                        if (row['file_path'] != null)
+                          TextButton.icon(
+                            onPressed: () =>
+                                _openFile(row['file_path']?.toString()),
+                            icon: const Icon(Icons.download),
+                            label: const Text('Open attached file'),
+                          ),
+                        Text('Submitted: ${row['submitted_at'] ?? ''}'),
+                        Text('Grade: ${row['grade'] ?? 'Not reviewed'}'),
+                        if (row['feedback'] != null)
+                          Text('Feedback: ${row['feedback']}'),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                            onPressed: () => _grade(row),
+                            child: const Text('Review'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Close'),
+      ),
+    ],
+  );
+
+  String _studentName(Map<String, dynamic> row) {
+    final student = row['profiles'];
+    if (student is Map) {
+      return '${student['full_name'] ?? 'Student'}  ${student['roll_number'] ?? ''}';
+    }
+    return 'Student';
+  }
+}
+
+class _SimpleError extends StatelessWidget {
+  const _SimpleError({required this.error, required this.onRetry});
+
+  final Object error;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      Text('Could not load assignments: $error'),
+      TextButton(onPressed: onRetry, child: const Text('Retry')),
+    ],
+  );
+}

@@ -13,14 +13,12 @@ import json
 import re
 from datetime import datetime, timedelta, timezone
 
-import openai
-
 from . import config
 from .actions import ACTION_TOOLS, ActionProblem
 from .database import ApiError, Caller, service_client
 from .documents import documents_for_prompt
 from .helpers import is_uuid
-from .model import call_model
+from .model import ModelServiceError, call_model
 from .prompt import system_prompt
 from .tools import READ_TOOLS
 
@@ -32,17 +30,16 @@ NO_LOOKUP_SPEC = {
     "function": {
         "name": NO_LOOKUP,
         "description": (
-            "Call this when answering needs no campus data: greetings and thanks, general knowledge or study "
-            "questions, questions about an uploaded document, requests you cannot do (music, calls, other apps, "
-            "internet...), harmful requests to refuse, or asking the user for missing details. "
-            "Never use it for questions about the user's classes, timetable, courses, announcements, leave, "
-            "messages or people: call the matching tool for those."
+            "Call this only when no campus data lookup is needed: greetings, thanks, general study explanations, "
+            "questions about a user's uploaded chat document, built-in app navigation, requests UniSphere cannot "
+            "perform, harmful requests to refuse, or when asking for missing details. Never use it for questions "
+            "about the user's classes, timetable, courses, announcements, leave, messages or people; use the matching tool."
         ),
         "parameters": {
             "type": "object",
             "properties": {"kind": {"type": "string", "enum": [
-                "greeting_or_thanks", "general_knowledge", "uploaded_document", "not_possible",
-                "harmful_request", "need_more_details"]}},
+                "greeting_or_thanks", "general_knowledge", "general_explanation", "uploaded_document",
+                "feature_navigation", "not_possible", "out_of_scope", "harmful_request", "need_more_details"]}},
             "required": ["kind"],
             "additionalProperties": False,
         },
@@ -172,9 +169,10 @@ def chat(caller: Caller, message, conversation_id) -> dict:
             name, args = call.function.name, parse_args(call.function.arguments)
 
             if name == NO_LOOKUP:
-                result = {"ok": True, "note": "Answer now, following the rules for this kind of message. You did not "
-                          "look up campus data, so do not state facts about the user's classes, dates, rooms, people, "
-                          "announcements, leave or messages."}
+                result = {"ok": True, "note": "Answer now without campus data. For app navigation, explain where the user "
+                          "can open a built-in screen. Do not claim that an upload, submission, or other action has been done. "
+                          "For general replies, do not state facts about the user's classes, dates, rooms, people, "
+                          "announcements, leave or messages unless a matching campus tool was called."}
 
             elif name not in allowed:
                 result = {"error": f"Tool '{name}' is not available for a {caller.role}."}
@@ -275,5 +273,5 @@ def handle(caller: Caller, body: dict) -> dict:
         if "action_id" in body:
             return decide(caller, body.get("action_id"), body.get("decision"))
         return chat(caller, body.get("message"), body.get("conversation_id"))
-    except openai.RateLimitError:
-        raise ApiError(503, "The AI is busy right now. Please try again in a minute.")
+    except ModelServiceError as error:
+        raise ApiError(error.status, error.message) from error

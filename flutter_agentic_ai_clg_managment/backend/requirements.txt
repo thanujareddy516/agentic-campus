@@ -4,5 +4,7 @@ supabase>=2.20
 openai>=1.50
 python-dotenv>=1.0
 tzdata>=2024.1
+pypdf>=5.0
+python-multipart>=0.0.9
 # Pinned: newer builds are blocked by Windows Smart App Control on some laptops
 cryptography==45.0.7

@@ -9,6 +9,7 @@ Then open http://localhost:8000/docs to see and try every endpoint.
 Endpoints:
     GET  /health        -> {"status": "ok"}   (is the server up?)
     POST /agent         -> chat with the AI, or Confirm / Cancel an action
+    POST /documents     -> upload a PDF / Word / text file into a chat (multipart form)
     POST /admin/users   -> Dean only: create accounts, reset passwords, deactivate
 
 Every POST needs the header:  Authorization: Bearer <user's Supabase access token>
@@ -16,12 +17,12 @@ Every POST needs the header:  Authorization: Bearer <user's Supabase access toke
 
 import logging
 
-from fastapi import Body, FastAPI, Header, Request
+from fastapi import Body, FastAPI, File, Form, Header, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app import admin_users, agent, config
+from app import admin_users, agent, config, documents
 from app.database import ApiError, get_caller
 
 logging.basicConfig(level=logging.INFO)
@@ -68,6 +69,18 @@ def agent_endpoint(body: dict = Body(default=None), authorization: str | None = 
     if not isinstance(body, dict):
         raise ApiError(400, "Send a JSON body")
     return agent.handle(caller, body)
+
+
+@app.post("/documents")
+def documents_endpoint(
+    file: UploadFile = File(...),
+    conversation_id: str | None = Form(default=None),
+    authorization: str | None = Header(default=None),
+):
+    """Upload a PDF / Word / text file into a chat; the AI can then answer questions about it."""
+    caller = get_caller(authorization)
+    data = file.file.read(documents.MAX_FILE_BYTES + 1)  # read one byte more to detect "too big"
+    return documents.upload(caller, file.filename, file.content_type, data, conversation_id)
 
 
 @app.post("/admin/users")

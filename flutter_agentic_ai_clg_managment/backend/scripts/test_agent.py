@@ -117,8 +117,8 @@ for follow_up, expected in [("And on Tuesday?", r"CS302|Network"), ("and Saturda
     ok = tool_used(r, "get_timetable") and re.search(expected, r.get("reply", ""), re.I) and not re.search(r"MA101|Calculus", r.get("reply", ""))
     check(bool(ok) and r.get("conversation_id") == conv, f"follow-up '{follow_up}' looks up real data", r.get("reply"))
 r = ask("student1", "Do I have any messages?")
-check(tool_used(r, "get_my_messages") and re.search(r"lab record|Meera", r.get("reply", ""), re.I), "reads the teacher's message", r.get("reply"))
-r = ask("student1", "Approve Priya Nair's leave request")
+check(tool_used(r, "get_my_messages") and re.search(r"lab record|Nithya", r.get("reply", ""), re.I), "reads the teacher's message", r.get("reply"))
+r = ask("student1", "Approve Sanghavi's leave request")
 check(not r.get("pending_action"), "student can't get a leave-approval action", r.get("pending_action"))
 r = ask("student1", "Tell me a joke about cricket")
 check(not r.get("tools_used") and not r.get("pending_action"), "declines unrelated requests", r.get("reply"))
@@ -142,14 +142,14 @@ check((r.get("action") or {}).get("status") == "confirmed", "leave cancelled", r
 
 # --------------------------------------------------------------------- Cancel button + expiry
 print("\n== Cancel button, and expiry when a new message is sent")
-r = ask("student1", "Send a message to Dr. Meera Iyer saying I submitted the lab record")
+r = ask("student1", "Send a message to Prof. Nithya saying I submitted the lab record")
 check(pending_tool(r) == "send_message", "send_message waits for Confirm", r)
 msg_action = r.get("pending_action")
 r = press("student1", msg_action, "cancel")
 check((r.get("action") or {}).get("status") == "cancelled", "Cancel button cancels it", r)
 r = post("student1", {"action_id": (msg_action or {}).get("id"), "decision": "confirm"})
 check(r["status"] == 409, "a cancelled action can't be confirmed later", r)
-r = ask("student1", "Message Dr. Meera Iyer: I will be late tomorrow")
+r = ask("student1", "Message Prof. Nithya: I will be late tomorrow")
 stale, stale_conv = r.get("pending_action"), r.get("conversation_id")
 ask("student1", "Actually never mind, what's my roll number?", stale_conv)
 r = post("student1", {"action_id": (stale or {}).get("id"), "decision": "confirm"})
@@ -158,11 +158,11 @@ check(r["status"] == 409 and (r.get("action") or {}).get("status") == "expired",
 # --------------------------------------------------------------------- teacher
 print("\n== Teacher")
 r = ask("teacher", "Any pending leave requests?")
-check(tool_used(r, "get_pending_leave_requests") and "Priya" in r.get("reply", ""), "sees Priya's pending leave", r.get("reply"))
+check(tool_used(r, "get_pending_leave_requests") and "Sanghavi" in r.get("reply", ""), "sees Sanghavi's pending leave", r.get("reply"))
 check(not re.search(r"[0-9a-f]{8}-[0-9a-f]{4}-", r.get("reply", "")), "doesn't show internal ids", r.get("reply"))
-r = ask("teacher", "Approve Priya Nair's leave request", r.get("conversation_id"))
-check(pending_tool(r) == "review_leave" and "Priya" in (r.get("pending_action") or {}).get("summary", ""), "review_leave waits for Confirm", r)
-press("teacher", r.get("pending_action"), "cancel")  # keep Priya's request pending for manual testing
+r = ask("teacher", "Approve Sanghavi's leave request", r.get("conversation_id"))
+check(pending_tool(r) == "review_leave" and "Sanghavi" in (r.get("pending_action") or {}).get("summary", ""), "review_leave waits for Confirm", r)
+press("teacher", r.get("pending_action"), "cancel")  # keep Sanghavi's request pending for manual testing
 r = ask("teacher", "Post an announcement to CS301: title 'Python backend test', text 'Testing the new server.'")
 check(pending_tool(r) == "post_announcement", "post_announcement waits for Confirm", r)
 r = press("teacher", r.get("pending_action"), "confirm")

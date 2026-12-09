@@ -54,6 +54,6 @@ jobs:
           assert "review_leave" not in names("student"), "students must not get review_leave"
           assert "apply_leave" not in names("teacher"), "teachers must not get apply_leave"
           assert {"get_campus_overview", "find_people"} <= names("admin")
-          assert {r.path for r in main.app.routes} >= {"/health", "/agent", "/admin/users"}
+          assert {r.path for r in main.app.routes} >= {"/health", "/agent", "/documents", "/admin/users"}
           print("OK")
           EOF

@@ -70,7 +70,7 @@ test("signup creates profiles; seed sets roles", async () => {
 
 test("students cannot make themselves admin, but can edit their name", async () => {
   assert.ok((await as("student1", `update profiles set role = 'admin' where id = auth.uid()`)).error);
-  assert.ok(!(await as("student1", `update profiles set full_name = 'Arjun K' where id = auth.uid()`)).error);
+  assert.ok(!(await as("student1", `update profiles set full_name = 'Thanuja R.' where id = auth.uid()`)).error);
 });
 
 test("profile visibility: own, teachers, taught students; admin sees all", async () => {
@@ -183,4 +183,21 @@ test("ai_actions: only the server writes; users read their own", async () => {
   assert.equal(await one("student1", `select count(*)::int from ai_actions`), 1);
   assert.equal(await one("student2", `select count(*)::int from ai_actions`), 0);
   assert.equal(await one("admin", `select count(*)::int from ai_actions`), 1);
+});
+
+// ---------------------------------------------------------------- uploaded documents
+test("uploaded documents are private to the uploader", async () => {
+  const c = await as("student1", `insert into chat_conversations (title) values ('Notes') returning id`);
+  const conv = c.rows[0].id;
+  const doc = `insert into chat_documents (conversation_id, filename, char_count, text_content) values ($1, 'notes.pdf', 5, 'hello')`;
+  assert.ok(!(await as("student1", doc, [conv])).error, "owner can attach a document");
+  assert.ok((await as("student2", doc, [conv])).error, "nobody can attach to someone else's chat");
+  assert.equal(await one("student2", `select count(*)::int from chat_documents`), 0);
+  assert.equal(await one("teacher", `select count(*)::int from chat_documents`), 0);
+  assert.equal(await one("admin", `select count(*)::int from chat_documents`), 0); // not even the Dean
+  const anon = await as("anon", `select count(*)::int n from chat_documents`);
+  assert.ok(anon.error || anon.rows[0].n === 0, "anonymous users see nothing");
+  await as("student1", `delete from chat_conversations where id = $1`, [conv]);
+  assert.equal(await one("service_role", `select count(*)::int from chat_documents where conversation_id = $1`, [conv]), 0,
+    "deleting the chat deletes its documents");
 });

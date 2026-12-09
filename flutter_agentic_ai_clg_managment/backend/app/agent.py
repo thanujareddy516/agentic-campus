@@ -17,6 +17,7 @@ import openai
 from . import config
 from .actions import ACTION_TOOLS, ActionProblem
 from .database import ApiError, Caller, service_client
+from .documents import documents_for_prompt
 from .helpers import is_uuid
 from .model import call_model
 from .prompt import system_prompt
@@ -30,14 +31,17 @@ NO_LOOKUP_SPEC = {
     "function": {
         "name": NO_LOOKUP,
         "description": (
-            "Call this ONLY when answering needs no campus data at all: greetings, thanks, general study "
-            "explanations, refusing an out-of-scope request, or asking the user for missing details. "
-            "Never use it for questions about classes, timetable, courses, announcements, leave, messages or people."
+            "Call this when answering needs no campus data: greetings and thanks, general knowledge or study "
+            "questions, questions about an uploaded document, requests you cannot do (music, calls, other apps, "
+            "internet...), harmful requests to refuse, or asking the user for missing details. "
+            "Never use it for questions about the user's classes, timetable, courses, announcements, leave, "
+            "messages or people: call the matching tool for those."
         ),
         "parameters": {
             "type": "object",
             "properties": {"kind": {"type": "string", "enum": [
-                "greeting_or_thanks", "general_explanation", "out_of_scope", "need_more_details"]}},
+                "greeting_or_thanks", "general_knowledge", "uploaded_document", "not_possible",
+                "harmful_request", "need_more_details"]}},
             "required": ["kind"],
             "additionalProperties": False,
         },
@@ -115,7 +119,8 @@ def chat(caller: Caller, message, conversation_id) -> dict:
 
     tools = tools_for(caller.role)
     allowed = {t["function"]["name"] for t in tools}
-    messages = [{"role": "system", "content": system_prompt(caller.profile)}, *history, {"role": "user", "content": text}]
+    docs = documents_for_prompt(caller, conversation_id)  # text of any files uploaded into this chat
+    messages = [{"role": "system", "content": system_prompt(caller.profile, docs)}, *history, {"role": "user", "content": text}]
     tools_used: list[str] = []
 
     for step in range(config.MAX_STEPS + 1):
@@ -139,8 +144,9 @@ def chat(caller: Caller, message, conversation_id) -> dict:
             name, args = call.function.name, parse_args(call.function.arguments)
 
             if name == NO_LOOKUP:
-                result = {"ok": True, "note": "Answer now without campus data. Do not state any facts about classes, "
-                          "dates, rooms, people, announcements, leave or messages, because you did not look them up."}
+                result = {"ok": True, "note": "Answer now, following the rules for this kind of message. You did not "
+                          "look up campus data, so do not state facts about the user's classes, dates, rooms, people, "
+                          "announcements, leave or messages."}
 
             elif name not in allowed:
                 result = {"error": f"Tool '{name}' is not available for a {caller.role}."}

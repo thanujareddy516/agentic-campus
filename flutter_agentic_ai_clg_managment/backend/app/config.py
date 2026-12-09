@@ -30,6 +30,7 @@ HISTORY_MESSAGES = 20        # earlier chat messages sent to the model
 MAX_MESSAGE_CHARS = 2000
 DAILY_MESSAGE_LIMIT = 100    # per user, rolling 24 hours (protects the free model quota)
 ACTION_EXPIRY_MINUTES = 10   # how long a Confirm button stays valid
+DOCUMENT_CONTEXT_CHARS = 60_000  # uploaded-document text the AI sees per message (about 15-20 pages)
 
 TIMEZONE = "Asia/Kolkata"
 

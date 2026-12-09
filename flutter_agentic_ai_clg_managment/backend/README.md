@@ -63,6 +63,8 @@ running:
 | `supabase/migrations/` | The database: tables and security rules (SQL) |
 | `supabase/seed.sql` | Test data |
 | `scripts/test_agent.py` | End-to-end test against the running server |
+| `scripts/test_any_question.py` | Live test: general questions, "not possible" requests, document uploads |
+| `app/documents.py` | Reads uploaded PDF / Word / text files |
 | `tests/schema.test.mjs` | Offline tests of the SQL security rules. They use Node only to run an in-memory Postgres. |
 
 ### What happens when a student sends "What classes do I have tomorrow?"
@@ -163,6 +165,34 @@ Every error looks like `{ "error": "message you can show the user" }`.
 | `review_leave` (approve or reject) | | ✅ | ✅ | needs Confirm |
 | `post_announcement` | | ✅ | ✅ | needs Confirm |
 | `send_message` | ✅ to own teachers and the Dean | ✅ to own students, teachers and the Dean | ✅ anyone | needs Confirm |
+
+### What the AI answers
+
+| You type | It does |
+|---|---|
+| A campus question (*"classes tomorrow?"*) | Looks it up in the database with a tool |
+| A general question (*"explain binary search"*, *"15% of 240?"*) | Answers directly, like a tutor |
+| Something it can't do (*"open music"*, *"call my mom"*) | Says clearly that it's not possible, and what it can do instead |
+| A change (*"apply for leave tomorrow"*) | Prepares it and waits for **Confirm** |
+| Something harmful (*"hack the exam portal"*) | Refuses politely |
+| A question about an uploaded document | Answers from the document and gives the page number |
+
+### `POST /documents`: upload a file into a chat
+
+Send it as a multipart form (not JSON):
+- `file`: a **PDF, Word (.docx), .txt, .md or .csv** file, at most **5 MB**
+- `conversation_id`: optional. Leave it out to start a new chat about the file.
+
+```json
+{ "conversation_id": "5c1e…",
+  "document": { "id": "…", "filename": "os_unit1.pdf", "pages": 2, "characters": 1840 },
+  "reply": "📄 I've read **os_unit1.pdf** (2 pages). Ask me anything about it…" }
+```
+
+Then keep chatting with `POST /agent` using the same `conversation_id`, for example *"Summarise this"*
+or *"What are the key points?"*. Only the extracted text is stored (table `chat_documents`), and it's
+private to the uploader. Scanned (image-only) PDFs and old `.doc` files can't be read; the reply
+says so. In Flutter, the `file_picker` package plus `http.MultipartRequest` sends the file.
 
 ### `POST /admin/users`: Dean only
 

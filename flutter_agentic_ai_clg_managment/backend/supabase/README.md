@@ -9,6 +9,7 @@ For the full backend guide (API, setup, tests), see [../README.md](../README.md)
 | `20261204000000_init_schema.sql` | Profiles and roles, departments, courses, classrooms, timetable, enrolments, announcements, leave requests, `review_leave_request()` and the security rules |
 | `20261204000100_grant_table_access.sql` | Gives logged-in users access to the tables. New Supabase projects don't do this automatically. |
 | `20261204000200_ai_chat_messaging.sql` | Messaging, AI chat history, the AI action log, and leave request checks |
+| `20261209000000_chat_documents.sql` | Text of documents uploaded into an AI chat, private to the uploader |
 
 ## Tables
 

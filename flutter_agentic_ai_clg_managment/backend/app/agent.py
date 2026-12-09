@@ -72,7 +72,7 @@ def hide_internal_ids(text: str) -> str:
                 continue
             line = re.sub(r"\(\s*\)|``|\[\s*\]", "", line)
             line = re.sub(r"(?<=\S) {2,}(?=\S)", " ", line)
-            line = re.sub(r"([–—\-|•,])\s*\1", r"\1", line).rstrip()  # "Priya – – Family" -> "Priya – Family"
+            line = re.sub(r"([–—\-|•,])\s*\1", r"\1", line).rstrip()  # "Sanghavi – – Family" -> "Sanghavi – Family"
         lines.append(line)
     return "\n".join(lines).strip()
 

@@ -11,12 +11,12 @@
 
 do $$
 declare
-  v_teacher   uuid;   -- Dr. Meera Iyer
-  v_teacher2  uuid;   -- Prof. Rahul Verma
-  v_admin     uuid;   -- Dr. Ramesh Menon (Dean)
-  v_s1        uuid;   -- Arjun Kumar
-  v_s2        uuid;   -- Priya Nair
-  v_s3        uuid;   -- Kavya Reddy
+  v_teacher   uuid;   -- Prof. Nithya
+  v_teacher2  uuid;   -- Prof. Rohith
+  v_admin     uuid;   -- Dr. Anupama (Dean)
+  v_s1        uuid;   -- Thanuja R
+  v_s2        uuid;   -- Sanghavi S
+  v_s3        uuid;   -- Akshay A
   v_cse       uuid := '00000000-0000-0000-0000-0000000000d1';
   v_mat       uuid := '00000000-0000-0000-0000-0000000000d2';
   v_cs301     uuid := '00000000-0000-0000-0000-0000000000c1';
@@ -27,7 +27,7 @@ declare
   v_room204   uuid := '00000000-0000-0000-0000-0000000000a1';
   v_room105   uuid := '00000000-0000-0000-0000-0000000000a2';
   v_lab1      uuid := '00000000-0000-0000-0000-0000000000a3';
-  v_os_teacher uuid;  -- teaches CS303 and MA301 (teacher2 if it exists, else Dr. Meera Iyer)
+  v_os_teacher uuid;  -- teaches CS303 and MA301 (teacher2 if it exists, else Prof. Nithya)
 begin
   select id into v_teacher  from auth.users where email = 'teacher@unisphere.test';
   select id into v_teacher2 from auth.users where email = 'teacher2@unisphere.com';
@@ -60,13 +60,13 @@ begin
   -- The accounts made from the app get proper details ---------------
   if v_teacher2 is not null then
     update public.profiles
-       set full_name = 'Prof. Rahul Verma', role = 'teacher',
+       set full_name = 'Prof. Rohith', role = 'teacher',
            employee_id = coalesce(employee_id, 'EMP-1002'), department_id = v_cse
      where id = v_teacher2;
   end if;
   if v_s3 is not null then
     update public.profiles
-       set full_name = 'Kavya Reddy', role = 'student',
+       set full_name = 'Akshay A', role = 'student',
            roll_number = coalesce(roll_number, 'CSE21003'), semester = 5, department_id = v_cse
      where id = v_s3;
   end if;
@@ -137,11 +137,11 @@ begin
   -- Messages ---------------------------------------------------------
   if not exists (select 1 from public.messages where sender_id = v_s2 and recipient_id = v_teacher) then
     insert into public.messages (sender_id, recipient_id, body)
-    values (v_s2, v_teacher, 'Ma''am, can I submit my DBMS lab record on Monday?');
+    values (v_s2, v_teacher, 'Can I submit my DBMS lab record on Monday?');
   end if;
   if v_s3 is not null and not exists (select 1 from public.messages where sender_id = v_os_teacher and recipient_id = v_s3) then
     insert into public.messages (sender_id, recipient_id, body)
-    values (v_os_teacher, v_s3, 'Welcome to Operating Systems, Kavya. The slides are on the portal.');
+    values (v_os_teacher, v_s3, 'Welcome to Operating Systems, Akshay. The slides are on the portal.');
   end if;
   if v_admin is not null and v_teacher2 is not null
      and not exists (select 1 from public.messages where sender_id = v_admin and recipient_id = v_teacher2) then
@@ -151,16 +151,16 @@ begin
   -- So every inbox and sent list has something.
   if not exists (select 1 from public.messages where sender_id = v_teacher and recipient_id = v_s2) then
     insert into public.messages (sender_id, recipient_id, body)
-    values (v_teacher, v_s2, 'Yes Priya, Monday is fine for the lab record.');
+    values (v_teacher, v_s2, 'Yes Sanghavi, Monday is fine for the lab record.');
   end if;
   if not exists (select 1 from public.messages where sender_id = v_s1 and recipient_id = v_os_teacher) then
     insert into public.messages (sender_id, recipient_id, body)
-    values (v_s1, v_os_teacher, 'Sir, is Assignment 1 individual or in pairs?');
+    values (v_s1, v_os_teacher, 'Is Assignment 1 individual or in pairs?');
   end if;
   if v_s3 is not null and v_admin is not null
      and not exists (select 1 from public.messages where sender_id = v_s3 and recipient_id = v_admin) then
     insert into public.messages (sender_id, recipient_id, body)
-    values (v_s3, v_admin, 'Sir, I would like to request a bonafide certificate for my internship.');
+    values (v_s3, v_admin, 'I would like to request a bonafide certificate for my internship.');
   end if;
 
   -- One rejected leave, so all three statuses appear.

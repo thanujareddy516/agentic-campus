@@ -50,13 +50,13 @@ begin
   on conflict (id) do nothing;
 
   -- Roles and details
-  update public.profiles set role = 'teacher', full_name = 'Dr. Meera Iyer',
+  update public.profiles set role = 'teacher', full_name = 'Prof. Nithya',
          employee_id = 'EMP-1001', department_id = v_dept
    where id = v_teacher;
-  update public.profiles set role = 'student', full_name = 'Arjun Kumar',
+  update public.profiles set role = 'student', full_name = 'Thanuja R',
          roll_number = 'CSE21001', semester = 5, department_id = v_dept
    where id = v_s1;
-  update public.profiles set role = 'student', full_name = 'Priya Nair',
+  update public.profiles set role = 'student', full_name = 'Sanghavi S',
          roll_number = 'CSE21002', semester = 5, department_id = v_dept
    where id = v_s2;
 
@@ -93,13 +93,13 @@ begin
   -- One message from the teacher (only once)
   if not exists (select 1 from public.messages where sender_id = v_teacher) then
     insert into public.messages (sender_id, recipient_id, body)
-    values (v_teacher, v_s1, 'Hi Arjun, please submit your DBMS lab record by Friday.');
+    values (v_teacher, v_s1, 'Hi Thanuja, please submit your DBMS lab record by Friday.');
   end if;
 
   -- The Dean (optional user)
   select id into v_admin from auth.users where email = 'admin@unisphere.test';
   if v_admin is not null then
-    update public.profiles set role = 'admin', full_name = 'Dr. Ramesh Menon',
+    update public.profiles set role = 'admin', full_name = 'Dr. Anupama',
            employee_id = 'EMP-0001', department_id = v_dept
      where id = v_admin;
   end if;

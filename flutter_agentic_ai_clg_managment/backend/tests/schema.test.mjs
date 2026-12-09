@@ -70,7 +70,7 @@ test("signup creates profiles; seed sets roles", async () => {
 
 test("students cannot make themselves admin, but can edit their name", async () => {
   assert.ok((await as("student1", `update profiles set role = 'admin' where id = auth.uid()`)).error);
-  assert.ok(!(await as("student1", `update profiles set full_name = 'Arjun K' where id = auth.uid()`)).error);
+  assert.ok(!(await as("student1", `update profiles set full_name = 'Thanuja R.' where id = auth.uid()`)).error);
 });
 
 test("profile visibility: own, teachers, taught students; admin sees all", async () => {

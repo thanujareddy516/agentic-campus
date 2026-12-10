@@ -24,6 +24,7 @@ from fastapi.responses import JSONResponse
 
 from app import admin_users, agent, config, documents
 from app.database import ApiError, get_caller
+from app.model import ModelServiceError
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("unisphere")
@@ -43,6 +44,14 @@ app.add_middleware(
 @app.exception_handler(ApiError)
 async def api_error(_request: Request, exc: ApiError):
     return JSONResponse({"error": exc.message, **exc.extra}, status_code=exc.status)
+
+
+# Problems talking to NVIDIA (busy, down, too slow) come with a friendly message
+# from app/model.py; send that message instead of the generic one below.
+@app.exception_handler(ModelServiceError)
+async def model_error(_request: Request, exc: ModelServiceError):
+    log.warning("AI service problem: %s", exc.message)
+    return JSONResponse({"error": exc.message}, status_code=exc.status)
 
 
 @app.exception_handler(RequestValidationError)

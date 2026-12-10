@@ -385,11 +385,13 @@ class _SubmissionDialogState extends State<_SubmissionDialog> {
         'jpg',
         'jpeg',
       ],
-      withData: true,
     );
-    if (result == null || result.files.isEmpty) return;
-    final file = result.files.single;
-    if (file.size > 15 * 1024 * 1024) {
+    // file_picker 13 returns the chosen files directly (empty list = cancelled)
+    // and reads the contents on request instead of via `withData`.
+    if (result.isEmpty) return;
+    final file = result.single;
+    final bytes = await file.readAsBytes();
+    if (bytes.length > 15 * 1024 * 1024) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -400,7 +402,7 @@ class _SubmissionDialogState extends State<_SubmissionDialog> {
     }
     setState(() {
       _fileName = file.name;
-      _fileBytes = file.bytes;
+      _fileBytes = bytes;
     });
   }
 

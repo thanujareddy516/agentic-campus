@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -24,7 +26,8 @@ class _CourseMaterialsScreenState extends State<CourseMaterialsScreen> {
   late Future<List<Map<String, dynamic>>> _materials;
   late Future<List<Map<String, dynamic>>> _courses;
   String? _courseId;
-  PlatformFile? _file;
+  String? _fileName;
+  Uint8List? _fileBytes;
   bool _saving = false;
 
   String get _role => widget.profile['role']?.toString() ?? 'student';
@@ -55,21 +58,26 @@ class _CourseMaterialsScreenState extends State<CourseMaterialsScreen> {
         'jpg',
         'jpeg',
       ],
-      withData: true,
     );
-    if (result == null || result.files.isEmpty) return;
-    final selected = result.files.single;
-    if (selected.size > 20 * 1024 * 1024) {
+    // file_picker 13 returns the chosen files directly (empty list = cancelled)
+    // and reads the contents on request instead of via `withData`.
+    if (result.isEmpty) return;
+    final selected = result.single;
+    final bytes = await selected.readAsBytes();
+    if (bytes.length > 20 * 1024 * 1024) {
       _showMessage('Please choose a file smaller than 20 MB.');
       return;
     }
-    setState(() => _file = selected);
+    setState(() {
+      _fileName = selected.name;
+      _fileBytes = bytes;
+    });
   }
 
   Future<void> _upload() async {
     if (_courseId == null ||
         _title.text.trim().isEmpty ||
-        _file?.bytes == null) {
+        _fileBytes == null) {
       _showMessage('Choose a course, add a title, and select a file.');
       return;
     }
@@ -79,12 +87,15 @@ class _CourseMaterialsScreenState extends State<CourseMaterialsScreen> {
         courseId: _courseId!,
         title: _title.text.trim(),
         description: _description.text.trim(),
-        fileName: _file!.name,
-        fileBytes: _file!.bytes!,
+        fileName: _fileName!,
+        fileBytes: _fileBytes!,
       );
       _title.clear();
       _description.clear();
-      setState(() => _file = null);
+      setState(() {
+        _fileName = null;
+        _fileBytes = null;
+      });
       await _reload();
       _showMessage('Course material uploaded.');
     } catch (error) {
@@ -226,7 +237,7 @@ class _CourseMaterialsScreenState extends State<CourseMaterialsScreen> {
               OutlinedButton.icon(
                 onPressed: _pickFile,
                 icon: const Icon(Icons.attach_file),
-                label: Text(_file?.name ?? 'Choose file'),
+                label: Text(_fileName ?? 'Choose file'),
               ),
               const Text('PDF, Word, PowerPoint, text, or image. Max 20 MB.'),
             ],

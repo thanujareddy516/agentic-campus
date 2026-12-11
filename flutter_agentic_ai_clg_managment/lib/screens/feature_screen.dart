@@ -1509,6 +1509,7 @@ class _AccountManagementState extends State<_AccountManagement> {
   final _employee = TextEditingController();
   final _semester = TextEditingController();
   final _courses = TextEditingController();
+  final _newEmail = TextEditingController();
   String _action = 'create_user';
   String _role = 'student';
   bool _active = true;
@@ -1522,12 +1523,21 @@ class _AccountManagementState extends State<_AccountManagement> {
       setState(() => _message = 'Enter the account email.');
       return;
     }
-    if (_action == 'create_user' && _name.text.trim().isEmpty) {
+    if ((_action == 'create_user' || _action == 'update_user') &&
+        _name.text.trim().isEmpty) {
       setState(() => _message = 'Enter the person\'s full name.');
       return;
     }
-    if (_action != 'set_active' && _password.text.length < 8) {
+    final needsPassword =
+        _action == 'create_user' || _action == 'set_password';
+    if (needsPassword && _password.text.length < 8) {
       setState(() => _message = 'Password must be at least 8 characters.');
+      return;
+    }
+    if (_action == 'update_user' &&
+        _semester.text.trim().isNotEmpty &&
+        int.tryParse(_semester.text.trim()) == null) {
+      setState(() => _message = 'Semester must be a number.');
       return;
     }
 
@@ -1553,6 +1563,19 @@ class _AccountManagementState extends State<_AccountManagement> {
               .where((code) => code.isNotEmpty)
               .toList(),
       });
+    } else if (_action == 'update_user') {
+      // Send every field: an empty box clears that detail.
+      body.addAll({
+        'full_name': _name.text.trim(),
+        'role': _role,
+        'department_code': _department.text.trim(),
+        if (_role == 'student') ...{
+          'semester': int.tryParse(_semester.text.trim()) ?? '',
+          'roll_number': _roll.text.trim(),
+        },
+        if (_role != 'student') 'employee_id': _employee.text.trim(),
+        if (_newEmail.text.trim().isNotEmpty) 'new_email': _newEmail.text.trim(),
+      });
     } else if (_action == 'set_password') {
       body['password'] = _password.text;
     } else {
@@ -1567,9 +1590,55 @@ class _AccountManagementState extends State<_AccountManagement> {
       if (!mounted) return;
       setState(() {
         _success = true;
-        _message = result['success'] == true
-            ? 'Account request completed.'
-            : 'The server did not confirm the change.';
+        _message = result['success'] != true
+            ? 'The server did not confirm the change.'
+            : _action == 'update_user'
+            ? 'Account updated.'
+            : 'Account request completed.';
+        if (_action == 'update_user' && _newEmail.text.trim().isNotEmpty) {
+          _email.text = _newEmail.text.trim();
+          _newEmail.clear();
+        }
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _success = false;
+        _message = _messageFor(error);
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// "Update account": fill the form with the person's current details.
+  Future<void> _loadDetails() async {
+    final email = _email.text.trim();
+    if (email.isEmpty) {
+      setState(() => _message = 'Enter the account email first.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    try {
+      final result = await widget.service.manageUser({
+        'action': 'get_user',
+        'email': email,
+      });
+      final user = Map<String, dynamic>.from(result['user'] as Map);
+      if (!mounted) return;
+      setState(() {
+        _name.text = user['full_name']?.toString() ?? '';
+        _role = user['role']?.toString() ?? 'student';
+        _department.text = user['department_code']?.toString() ?? '';
+        _semester.text = user['semester']?.toString() ?? '';
+        _roll.text = user['roll_number']?.toString() ?? '';
+        _employee.text = user['employee_id']?.toString() ?? '';
+        _newEmail.clear();
+        _success = true;
+        _message = 'Details loaded. Edit them and press Submit.';
       });
     } catch (error) {
       if (!mounted) return;
@@ -1608,6 +1677,7 @@ class _AccountManagementState extends State<_AccountManagement> {
         ),
         items: const [
           DropdownMenuItem(value: 'create_user', child: Text('Create account')),
+          DropdownMenuItem(value: 'update_user', child: Text('Update account')),
           DropdownMenuItem(value: 'set_password', child: Text('Set password')),
           DropdownMenuItem(
             value: 'set_active',
@@ -1629,7 +1699,18 @@ class _AccountManagementState extends State<_AccountManagement> {
         ),
       ),
       const SizedBox(height: 12),
-      if (_action == 'create_user') ...[
+      if (_action == 'update_user') ...[
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            onPressed: _busy ? null : _loadDetails,
+            icon: const Icon(Icons.download_outlined),
+            label: const Text('Load details'),
+          ),
+        ),
+        const SizedBox(height: 12),
+      ],
+      if (_action == 'create_user' || _action == 'update_user') ...[
         TextField(
           controller: _name,
           decoration: const InputDecoration(
@@ -1639,6 +1720,8 @@ class _AccountManagementState extends State<_AccountManagement> {
         ),
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(
+          // The key makes the dropdown show a role loaded by "Load details".
+          key: ValueKey('role-$_role'),
           initialValue: _role,
           decoration: const InputDecoration(
             labelText: 'Role',
@@ -1677,14 +1760,16 @@ class _AccountManagementState extends State<_AccountManagement> {
               border: OutlineInputBorder(),
             ),
           ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _courses,
-            decoration: const InputDecoration(
-              labelText: 'Course codes, comma separated (optional)',
-              border: OutlineInputBorder(),
+          if (_action == 'create_user') ...[
+            const SizedBox(height: 12),
+            TextField(
+              controller: _courses,
+              decoration: const InputDecoration(
+                labelText: 'Course codes, comma separated (optional)',
+                border: OutlineInputBorder(),
+              ),
             ),
-          ),
+          ],
         ],
         if (_role != 'student') ...[
           const SizedBox(height: 12),
@@ -1697,7 +1782,18 @@ class _AccountManagementState extends State<_AccountManagement> {
           ),
         ],
       ],
-      if (_action != 'set_active') ...[
+      if (_action == 'update_user') ...[
+        const SizedBox(height: 12),
+        TextField(
+          controller: _newEmail,
+          keyboardType: TextInputType.emailAddress,
+          decoration: const InputDecoration(
+            labelText: 'New email (optional, leave empty to keep)',
+            border: OutlineInputBorder(),
+          ),
+        ),
+      ],
+      if (_action == 'create_user' || _action == 'set_password') ...[
         if (_action == 'create_user') const SizedBox(height: 12),
         TextField(
           controller: _password,
@@ -1745,6 +1841,7 @@ class _AccountManagementState extends State<_AccountManagement> {
     _employee.dispose();
     _semester.dispose();
     _courses.dispose();
+    _newEmail.dispose();
     super.dispose();
   }
 }

@@ -721,6 +721,35 @@ def execute_unenroll_student(caller, args):
     return (True, f"✅ {args['who']} removed from {args['label']}.") if done else (False, "Couldn't remove: only the Dean can do that.")
 
 
+def prepare_update_account(caller, args):
+    name = like_safe(clean_text(args.get("person_name"), 80))
+    if not name:
+        raise ActionProblem("Ask whose account to update.")
+    person = pick_one(caller.db.table("profiles").select("id, full_name, email, role")
+                      .ilike("full_name", f"%{name}%").limit(10).execute().data, "person",
+                      lambda r: f"{r['full_name']} ({r['role']})")
+    body = {"action": "update_user", "email": person["email"]}
+    lines = []
+    labels = {"full_name": "Name", "role": "Role", "department_code": "Department", "semester": "Semester",
+              "roll_number": "Roll number", "employee_id": "Employee ID", "new_email": "Email"}
+    for key, label in labels.items():
+        if args.get(key) not in (None, ""):
+            body[key] = args[key]
+            lines.append(f"{label}: {args[key]}")
+    if not lines:
+        raise ActionProblem("Ask what to change (name, role, department, semester, roll number, employee ID or email).")
+    return (f"Update the account of {person['full_name']} ({person['role']}, {person['email']}):\n" + "\n".join(lines),
+            {"body": body, "who": person["full_name"]})
+
+
+def execute_update_account(caller, args):
+    try:
+        admin_users.handle(caller, args["body"])
+    except Exception as e:  # noqa: BLE001
+        return False, f"Couldn't update the account: {getattr(e, 'message', e)}"
+    return True, f"✅ {args['who']}'s account updated."
+
+
 def _assignment_param(desc="Assignment title or part of it (or the course code if it has one assignment)."):
     return {"type": "string", "description": desc}
 
@@ -833,6 +862,19 @@ ACTION_TOOLS: dict[str, ActionTool] = {
             "student_name": {"type": "string"}, "course_code": {"type": "string"}, "section": {"type": "string"},
         }, "required": ["student_name", "course_code", "section"], "additionalProperties": False},
         prepare_set_section, execute_set_section),
+    "update_account": ActionTool(
+        ["admin"], "Dean: change someone's account details: name, role, department, semester, roll number, "
+        "employee ID or email (e.g. 'change jashan's name to Jashan S and roll number to CSE21004'). "
+        "Needs confirmation. Passwords: open Manage Accounts instead.",
+        {"type": "object", "properties": {
+            "person_name": {"type": "string", "description": "Current name of the person"},
+            "full_name": {"type": "string", "description": "New full name"},
+            "role": {"type": "string", "enum": ["student", "teacher", "admin"]},
+            "department_code": {"type": "string"}, "semester": {"type": "integer", "minimum": 1, "maximum": 12},
+            "roll_number": {"type": "string"}, "employee_id": {"type": "string"},
+            "new_email": {"type": "string"},
+        }, "required": ["person_name"], "additionalProperties": False},
+        prepare_update_account, execute_update_account),
     "set_account_active": ActionTool(
         ["admin"], "Dean: deactivate (block sign-in) or reactivate someone's account. Needs confirmation. "
         "To CREATE accounts or reset passwords, open the Manage Accounts screen instead.",

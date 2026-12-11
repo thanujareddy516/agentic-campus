@@ -1,6 +1,8 @@
 """Account management for the Dean (admin only).
 
   create_user   -> make a student / teacher / admin account (already confirmed)
+  get_user      -> current details of an account (to fill the update form)
+  update_user   -> edit name, role, department, semester, roll number, employee ID, email
   set_password  -> reset someone's password
   set_active    -> deactivate / reactivate an account
 
@@ -121,6 +123,94 @@ def set_active(caller: Caller, body: dict) -> dict:
     return {"success": True, "active": active}
 
 
+def get_user(body: dict) -> dict:
+    """Current details of an account, so the Dean's form can show them before editing."""
+    email = _text(body.get("email")).lower()
+    rows = (service_client().table("profiles")
+            .select("full_name, email, role, roll_number, employee_id, semester, is_active, departments(code)")
+            .eq("email", email).limit(1).execute().data)
+    if not rows:
+        raise ApiError(404, "No account with that email")
+    p = rows[0]
+    return {"success": True, "user": {
+        "email": p["email"], "full_name": p.get("full_name"), "role": p["role"],
+        "department_code": (p.get("departments") or {}).get("code"), "semester": p.get("semester"),
+        "roll_number": p.get("roll_number"), "employee_id": p.get("employee_id"), "is_active": p.get("is_active"),
+    }}
+
+
+def update_user(caller: Caller, body: dict) -> dict:
+    """Edit an existing account. Only the fields sent are changed; an empty text clears an optional field."""
+    svc = service_client()
+    email = _text(body.get("email")).lower()
+    rows = svc.table("profiles").select("id, role").eq("email", email).limit(1).execute().data
+    if not rows:
+        raise ApiError(404, "No account with that email")
+    user_id, old_role = rows[0]["id"], rows[0]["role"]
+
+    changes: dict = {}
+    if "full_name" in body:
+        name = _text(body.get("full_name"), 120)
+        if not name:
+            raise ApiError(400, "Full name can't be empty")
+        changes["full_name"] = name
+    role = old_role
+    if "role" in body:
+        role = _text(body.get("role"))
+        if role not in ROLES:
+            raise ApiError(400, "role must be student, teacher or admin")
+        if user_id == caller.id and role != "admin":
+            raise ApiError(400, "You can't remove your own Dean (admin) role")
+        changes["role"] = role
+    if "department_code" in body:
+        code = _text(body.get("department_code"), 20)
+        if code:
+            dept = svc.table("departments").select("id").ilike("code", code).limit(1).execute().data
+            if not dept:
+                raise ApiError(400, f"Unknown department {code}")
+            changes["department_id"] = dept[0]["id"]
+        else:
+            changes["department_id"] = None
+    if "semester" in body:
+        sem = body.get("semester")
+        if sem in (None, ""):
+            changes["semester"] = None
+        elif isinstance(sem, int) and 1 <= sem <= 12:
+            changes["semester"] = sem
+        else:
+            raise ApiError(400, "Semester must be a number from 1 to 12")
+    if "roll_number" in body:
+        changes["roll_number"] = _text(body.get("roll_number"), 40) or None
+    if "employee_id" in body:
+        changes["employee_id"] = _text(body.get("employee_id"), 40) or None
+    # Keep the ID fields consistent with the role.
+    if role == "student":
+        changes["employee_id"] = None
+    else:
+        changes["roll_number"] = None
+        changes["semester"] = None
+
+    new_email = _text(body.get("new_email")).lower()
+    if new_email and new_email != email:
+        if not EMAIL_RE.match(new_email):
+            raise ApiError(400, "The new email isn't valid")
+        if svc.table("profiles").select("id").eq("email", new_email).limit(1).execute().data:
+            raise ApiError(400, "Another account already uses that email")
+        try:
+            svc.auth.admin.update_user_by_id(user_id, {"email": new_email, "email_confirm": True})
+        except Exception as e:  # noqa: BLE001
+            raise ApiError(400, f"Couldn't change the email: {e}") from e
+        changes["email"] = new_email
+
+    try:
+        svc.table("profiles").update(changes).eq("id", user_id).execute()
+    except APIError as e:
+        msg = e.message or str(e)
+        raise ApiError(400, "That roll number or employee ID is already used"
+                       if "duplicate" in msg or "unique" in msg else msg) from e
+    return {"success": True, "email": changes.get("email", email), "role": role}
+
+
 def handle(caller: Caller, body: dict) -> dict:
     """Entry point for POST /admin/users."""
     if caller.role != "admin":
@@ -128,8 +218,12 @@ def handle(caller: Caller, body: dict) -> dict:
     action = body.get("action")
     if action == "create_user":
         return create_user(body)
+    if action == "get_user":
+        return get_user(body)
+    if action == "update_user":
+        return update_user(caller, body)
     if action == "set_password":
         return set_password(body)
     if action == "set_active":
         return set_active(caller, body)
-    raise ApiError(400, "action must be create_user, set_password or set_active")
+    raise ApiError(400, "action must be create_user, get_user, update_user, set_password or set_active")

@@ -352,6 +352,10 @@ class _UniSphereHomeState extends State<UniSphereHome> {
               page: _page,
               profile: widget.profile,
               service: widget.service,
+              // The AI agent can switch screens (only to ones in this role's menu).
+              onNavigate: (page) {
+                if (_pages.contains(page)) setState(() => _page = page);
+              },
             )
           : Center(
               child: ConstrainedBox(

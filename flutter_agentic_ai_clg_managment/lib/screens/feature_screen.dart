@@ -1,5 +1,7 @@
+import 'package:file_picker/file_picker.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../attendance/attendance_screen.dart';
 import '../services/unisphere_service.dart';
@@ -13,12 +15,16 @@ class FeatureScreen extends StatelessWidget {
     required this.page,
     required this.profile,
     required this.service,
+    this.onNavigate,
     super.key,
   });
 
   final String page;
   final Map<String, dynamic> profile;
   final UniSphereService service;
+
+  /// Lets the AI agent open another screen (e.g. "go to attendance").
+  final ValueChanged<String>? onNavigate;
 
   @override
   Widget build(BuildContext context) {
@@ -33,6 +39,7 @@ class FeatureScreen extends StatelessWidget {
       return AiAssistantScreen(
         service: service,
         role: profile['role']?.toString() ?? 'student',
+        onNavigate: onNavigate,
       );
     }
     if (page == 'My Students') {
@@ -428,10 +435,12 @@ class AiAssistantScreen extends StatefulWidget {
   const AiAssistantScreen({
     required this.service,
     required this.role,
+    this.onNavigate,
     super.key,
   });
   final UniSphereService service;
   final String role;
+  final ValueChanged<String>? onNavigate;
 
   @override
   State<AiAssistantScreen> createState() => _AiAssistantScreenState();
@@ -508,6 +517,10 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
       _conversationId = response['conversation_id'] as String?;
       if (_conversationId != null) await _openConversation(_conversationId!);
       await _loadConversations();
+      final appAction = response['app_action'];
+      if (appAction is Map) {
+        await _runAppAction(Map<String, dynamic>.from(appAction));
+      }
     } catch (error) {
       if (mounted) {
         setState(() {
@@ -518,6 +531,76 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     } finally {
       if (mounted) setState(() => _sending = false);
     }
+  }
+
+  /// Does what the AI agent asked the app to do: open a screen, open a file,
+  /// or open the file picker and upload the chosen file.
+  Future<void> _runAppAction(Map<String, dynamic> action) async {
+    switch (action['type']) {
+      case 'open_screen':
+        final screen = action['screen']?.toString();
+        if (screen != null) widget.onNavigate?.call(screen);
+        return;
+      case 'open_file':
+        final path = action['file_path']?.toString();
+        if (path == null) return;
+        final url = await widget.service.createFileLink(path);
+        await launchUrl(Uri.parse(url), mode: LaunchMode.platformDefault);
+        return;
+      case 'pick_file':
+        final picked = await FilePicker.pickFiles(
+          type: FileType.custom,
+          allowedExtensions: List<String>.from(
+            action['extensions'] as List? ?? const ['pdf', 'docx', 'txt'],
+          ),
+        );
+        if (picked.isEmpty) {
+          _showSnack('No file chosen.');
+          return;
+        }
+        final file = picked.single;
+        final bytes = await file.readAsBytes();
+        switch (action['purpose']) {
+          case 'chat_document':
+            final result = await widget.service.uploadChatDocument(
+              conversationId: _conversationId,
+              fileName: file.name,
+              fileBytes: bytes,
+            );
+            _conversationId =
+                result['conversation_id'] as String? ?? _conversationId;
+            if (_conversationId != null) {
+              await _openConversation(_conversationId!);
+            }
+            await _loadConversations();
+            return;
+          case 'assignment_submission':
+            await widget.service.submitAssignment(
+              assignmentId: action['assignment_id'].toString(),
+              courseId: action['course_id'].toString(),
+              response: action['response']?.toString() ?? '',
+              fileName: file.name,
+              fileBytes: bytes,
+            );
+            _showSnack('✅ ${file.name} submitted for ${action['label']}.');
+            return;
+          case 'course_material':
+            await widget.service.uploadCourseMaterial(
+              courseId: action['course_id'].toString(),
+              title: action['title']?.toString() ?? file.name,
+              description: action['description']?.toString() ?? '',
+              fileName: file.name,
+              fileBytes: bytes,
+            );
+            _showSnack('✅ ${action['label']} uploaded.');
+            return;
+        }
+    }
+  }
+
+  void _showSnack(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
   Future<void> _decide(String actionId, String decision) async {

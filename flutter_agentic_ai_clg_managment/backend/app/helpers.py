@@ -75,3 +75,74 @@ def find_my_course(caller: Caller, code: str) -> dict | None:
         .ilike("code", like_safe(code)).in_("id", ids).limit(1).execute().data
     )
     return rows[0] if rows else None
+
+
+# ----------------------------------------------------------------- finding things by name
+# The AI refers to things the way people do ("the OS assignment", "Unit 1 notes",
+# "Sanghavi"), never by database id. These helpers turn that into rows.
+# They query as the logged-in user, so row-level security limits the results.
+
+def find_assignments(caller: Caller, query: str) -> list[dict]:
+    """Assignments whose title contains the query, or whose course code is the query."""
+    q = like_safe(query or "")
+    base = caller.db.table("assignments").select("id, title, due_at, course_id, created_by, courses(code, name)")
+    rows = base.ilike("title", f"%{q}%").order("due_at").limit(10).execute().data if q else []
+    if not rows and q:
+        course = find_my_course(caller, q)
+        if course:
+            rows = (caller.db.table("assignments").select("id, title, due_at, course_id, created_by, courses(code, name)")
+                    .eq("course_id", course["id"]).order("due_at").limit(10).execute().data)
+    return rows
+
+
+def find_materials(caller: Caller, query: str) -> list[dict]:
+    """Course materials whose title or file name contains the query, or in the course with that code."""
+    q = like_safe(query or "")
+    cols = "id, title, original_file_name, file_path, course_id, uploaded_by, courses(code, name)"
+    if not q:
+        return []
+    rows = caller.db.table("course_materials").select(cols).ilike("title", f"%{q}%").limit(10).execute().data
+    if not rows:
+        rows = caller.db.table("course_materials").select(cols).ilike("original_file_name", f"%{q}%").limit(10).execute().data
+    if not rows:
+        course = find_my_course(caller, q)
+        if course:
+            rows = caller.db.table("course_materials").select(cols).eq("course_id", course["id"]).limit(10).execute().data
+    return rows
+
+
+def find_enrolled_students(caller: Caller, course_id: str, name: str) -> list[dict]:
+    """Active students in a course whose name contains `name` -> [{id, full_name, roll_number}]."""
+    q = like_safe(name or "")
+    rows = (
+        caller.db.table("student_enrollments")
+        .select("student_id, profiles!student_enrollments_student_id_fkey(full_name, roll_number)")
+        .eq("course_id", course_id).eq("status", "active").execute().data
+    )
+    people = [{"id": r["student_id"], **(r.get("profiles") or {})} for r in rows]
+    return [p for p in people if q.lower() in (p.get("full_name") or "").lower()
+            or q.lower() == (p.get("roll_number") or "").lower()]
+
+
+def pick_one(rows: list[dict], what: str, label) -> dict:
+    """Exactly one match, or a clear problem for the AI to explain to the user."""
+    from .actions import ActionProblem  # local import: avoids a circular import
+    if not rows:
+        raise ActionProblem(f"I couldn't find that {what}.")
+    if len(rows) > 1:
+        names = ", ".join(sorted({label(r) for r in rows}))
+        raise ActionProblem(f"Several {what}s match: {names}. Ask the user which one.")
+    return rows[0]
+
+
+def campus_datetime_to_utc(day: str, time_text: str | None, default_time: str = "23:59") -> datetime | None:
+    """'2026-12-20' + '17:00' (campus time) -> aware UTC datetime, or None if invalid."""
+    d = parse_date(day)
+    t = (time_text or default_time).strip()
+    if not d or not re.fullmatch(r"\d{1,2}:\d{2}", t):
+        return None
+    hour, minute = map(int, t.split(":"))
+    if hour > 23 or minute > 59:
+        return None
+    local = datetime(d.year, d.month, d.day, hour, minute, tzinfo=ZoneInfo(config.TIMEZONE))
+    return local.astimezone(ZoneInfo("UTC"))

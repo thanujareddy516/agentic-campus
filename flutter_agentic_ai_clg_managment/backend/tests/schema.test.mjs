@@ -212,3 +212,58 @@ test("uploaded documents are private to the uploader", async () => {
   assert.equal(await one("service_role", `select count(*)::int from chat_documents where conversation_id = $1`, [conv]), 0,
     "deleting the chat deletes its documents");
 });
+
+// ---------------------------------------------------------------- automatic enrolment
+test("new students are enrolled automatically; teachers are not", async () => {
+  // A brand-new sign-up after the courses exist.
+  const r = await db.query(`insert into auth.users (email) values ('newstudent@unisphere.test') returning id`);
+  const id = r.rows[0].id;
+  const codes = async () => (await db.query(
+    `select coalesce(string_agg(c.code, ',' order by c.code), '') s from student_enrollments e
+     join courses c on c.id = e.course_id where e.student_id = $1`, [id])).rows[0].s;
+  assert.equal(await codes(), "CS301,CS302", "new student gets every course that has classes");
+
+  // The outsider (created before any courses existed) is untouched by later changes elsewhere.
+  assert.equal((await db.query(`select count(*)::int n from student_enrollments where student_id = $1`, [ids.outsider])).rows[0].n, 0);
+
+  // Made a teacher by the Dean -> student enrolments removed.
+  await db.query(`update profiles set role = 'teacher' where id = $1`, [id]);
+  assert.equal(await codes(), "", "a teacher has no student enrolments");
+
+  // Back to student -> enrolled again.
+  await db.query(`update profiles set role = 'student' where id = $1`, [id]);
+  assert.equal(await codes(), "CS301,CS302");
+});
+
+test("automatic enrolment follows the department; courses the Dean chose are kept", async () => {
+  // A second department with one scheduled course.
+  await db.exec(`
+    insert into departments (id, name, code) values ('00000000-0000-0000-0000-0000000000e1', 'Mathematics', 'MATX');
+    insert into courses (id, code, name, department_id) values
+      ('00000000-0000-0000-0000-0000000000e2', 'MX101', 'Calculus', '00000000-0000-0000-0000-0000000000e1');
+    insert into timetable_entries (course_id, faculty_id, day_of_week, start_time, end_time)
+      select '00000000-0000-0000-0000-0000000000e2', id, 6, '09:00', '10:00' from profiles where email = 'teacher@unisphere.test';`);
+  const codes = async (id) => (await db.query(
+    `select coalesce(string_agg(c.code || case when e.auto_enrolled then '' else '*' end, ',' order by c.code), '') s
+     from student_enrollments e join courses c on c.id = e.course_id where e.student_id = $1`, [id])).rows[0].s;
+
+  // Step 1 (as the Dean's account creation does): the login is created -> profile without a department.
+  const id = (await db.query(`insert into auth.users (email) values ('deanmade@unisphere.test') returning id`)).rows[0].id;
+  assert.equal(await codes(id), "CS301,CS302,MX101", "no department yet: every scheduled course");
+
+  // Step 2: the Dean set a course on purpose (upsert with auto_enrolled = false).
+  await db.query(`insert into student_enrollments (student_id, course_id, auto_enrolled)
+                  values ($1, '00000000-0000-0000-0000-0000000000c1', false)
+                  on conflict (student_id, course_id) do update set auto_enrolled = false`, [id]);
+
+  // Step 3: department set to Mathematics -> automatic CS courses go, the Dean's CS301 stays.
+  await db.query(`update profiles set department_id = '00000000-0000-0000-0000-0000000000e1' where id = $1`, [id]);
+  assert.equal(await codes(id), "CS301*,MX101", "only the department's courses + the Dean's choice");
+
+  // Re-saving the same department changes nothing.
+  await db.query(`update profiles set department_id = '00000000-0000-0000-0000-0000000000e1' where id = $1`, [id]);
+  assert.equal(await codes(id), "CS301*,MX101");
+
+  // Existing students' chosen courses (from the seed) are never touched by this rule.
+  assert.equal(await codes(ids.student1), "CS301*,CS302*");
+});

@@ -28,7 +28,28 @@ jobs:
 
       - run: flutter pub get
 
-      - run: flutter build apk --release
+      - name: Build APK with public connection settings
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+          BACKEND_URL: ${{ vars.BACKEND_URL }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_PUBLISHABLE_KEY" ]; then
+            echo "Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in GitHub Actions variables." >&2
+            exit 1
+          fi
+          case "$BACKEND_URL" in
+            "") echo "BACKEND_URL is empty; AI will be unavailable in this APK." ;;
+            https://*) ;;
+            *)
+              echo "BACKEND_URL must be a public HTTPS address." >&2
+              exit 1
+              ;;
+          esac
+          flutter build apk --release \
+            --dart-define="SUPABASE_URL=$SUPABASE_URL" \
+            --dart-define="SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY" \
+            --dart-define="BACKEND_URL=$BACKEND_URL"
 
       - uses: actions/upload-artifact@v4
         with:

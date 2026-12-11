@@ -64,6 +64,9 @@ running:
 | `supabase/migrations/` | The database: tables and security rules (SQL) |
 | `supabase/seed.sql` | Test data |
 | `scripts/test_agent.py` | End-to-end test against the running server |
+| `scripts/test_agent_controls.py` | Live test: the AI opens screens and file pickers and prepares changes for each role (cancels every Confirm) |
+| `app/campus_tools.py` | AI tools for coursework, attendance, timetable, sections, announcements and accounts |
+| `app/app_controls.py` | AI tools that operate the app: open screens, file pickers and files |
 | `scripts/test_any_question.py` | Live test: general questions, "not possible" requests, document uploads |
 | `app/documents.py` | Reads uploaded PDF / Word / text files |
 | `tests/schema.test.mjs` | Offline tests of the SQL security rules. They use Node only to run an in-memory Postgres. |
@@ -179,6 +182,27 @@ Every error looks like `{ "error": "message you can show the user" }`.
 | A change (*"apply for leave tomorrow"*) | Prepares it and waits for **Confirm** |
 | Something harmful (*"hack the exam portal"*) | Refuses politely |
 | A question about an uploaded document | Answers from the document and gives the page number |
+
+### The AI operates the app (`app_action`)
+
+The AI doesn't only answer: it **does things in the app**. When it uses an app-control tool, the
+`/agent` reply includes an `app_action`, and the chat screen performs it:
+
+| `app_action.type` | Example request | What the app does |
+|---|---|---|
+| `open_screen` (`screen`) | *"go to attendance"*, *"open my timetable"* | Switches to that screen (only screens in the user's own menu) |
+| `pick_file` (`purpose: chat_document`) | *"upload a document"* | Opens the file picker, then uploads the file to `POST /documents` |
+| `pick_file` (`purpose: assignment_submission`) | *"submit my OS assignment"* | Opens the file picker, then submits the file for that assignment |
+| `pick_file` (`purpose: course_material`) | Teacher: *"upload Unit 3 notes for CS301"* | Opens the file picker, then uploads it as course material |
+| `open_file` (`file_path`) | *"open the Unit 1 notes"* | Opens the file with a signed link |
+
+What each role can ask the AI to do (changes always wait for **Confirm**):
+
+| Role | Look up | Do (with Confirm) | Operate the app |
+|---|---|---|---|
+| **Student** | profile, courses, timetable, assignments and grades, materials, own attendance, announcements, messages, leave | apply for or cancel leave, submit a written answer, send a message | open any of their screens, upload a document, submit an assignment file, open materials and their own submissions |
+| **Teacher** | everything above for their courses, plus students, submissions, the attendance report and pending leave | create, delete or grade assignments, start or close attendance, mark a student present or absent, add or remove a class, post, edit or delete announcements, approve or reject leave, send a message | open their screens, upload course material, open materials and students' submissions |
+| **Dean** | everything, plus the campus overview and people search | all of the teacher's actions for any course, set a student's section, deactivate or reactivate an account | open any screen, including Manage Accounts (to create accounts and reset passwords) |
 
 ### `POST /documents`: upload a file into a chat
 

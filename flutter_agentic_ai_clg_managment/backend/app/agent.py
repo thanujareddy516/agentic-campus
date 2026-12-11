@@ -13,14 +13,23 @@ import json
 import re
 from datetime import datetime, timedelta, timezone
 
-from . import config
-from .actions import ACTION_TOOLS, ActionProblem
+from . import campus_tools, config
+from .actions import ACTION_TOOLS as BASE_ACTION_TOOLS
+from .actions import ActionProblem
+from .app_controls import APP_TOOLS
 from .database import ApiError, Caller, service_client
 from .documents import documents_for_prompt
 from .helpers import is_uuid
 from .model import ModelServiceError, call_model
 from .prompt import system_prompt
-from .tools import READ_TOOLS
+from .tools import READ_TOOLS as BASE_READ_TOOLS
+
+# Every tool the AI can use, by kind:
+#   READ_TOOLS   look things up (run immediately)
+#   ACTION_TOOLS change data (wait for the user's Confirm)
+#   APP_TOOLS    operate the app: open screens, file pickers, files (run immediately)
+READ_TOOLS = {**BASE_READ_TOOLS, **campus_tools.READ_TOOLS}
+ACTION_TOOLS = {**BASE_ACTION_TOOLS, **campus_tools.ACTION_TOOLS}
 
 # The model MUST call a tool on its first step, so it can't answer data
 # questions from memory. When no data is needed, it calls this one instead.
@@ -30,16 +39,17 @@ NO_LOOKUP_SPEC = {
     "function": {
         "name": NO_LOOKUP,
         "description": (
-            "Call this only when no campus data lookup is needed: greetings, thanks, general study explanations, "
-            "questions about a user's uploaded chat document, built-in app navigation, requests UniSphere cannot "
-            "perform, harmful requests to refuse, or when asking for missing details. Never use it for questions "
-            "about the user's classes, timetable, courses, announcements, leave, messages or people; use the matching tool."
+            "Call this only when no campus data lookup and no app control is needed: greetings, thanks, general "
+            "study explanations, questions about a user's uploaded chat document, requests UniSphere cannot "
+            "perform, harmful requests to refuse, or when asking for missing details. Never use it to go to a "
+            "screen, upload or open a file (use open_screen / the upload and open tools), or for questions about "
+            "the user's classes, timetable, courses, assignments, attendance, announcements, leave, messages or people."
         ),
         "parameters": {
             "type": "object",
             "properties": {"kind": {"type": "string", "enum": [
                 "greeting_or_thanks", "general_knowledge", "general_explanation", "uploaded_document",
-                "feature_navigation", "not_possible", "out_of_scope", "harmful_request", "need_more_details"]}},
+                "not_possible", "out_of_scope", "harmful_request", "need_more_details"]}},
             "required": ["kind"],
             "additionalProperties": False,
         },
@@ -85,6 +95,10 @@ def tools_for(role: str) -> list[dict]:
         if role in tool.roles:
             specs.append({"type": "function", "function": {
                 "name": name, "description": tool.description, "parameters": tool.parameters}})
+    for name, tool in APP_TOOLS.items():  # their parameters depend on the role (e.g. which screens exist)
+        if role in tool.roles:
+            specs.append({"type": "function", "function": {
+                "name": name, "description": tool.description, "parameters": tool.parameters(role)}})
     return specs + [NO_LOOKUP_SPEC]
 
 
@@ -158,7 +172,8 @@ def chat(caller: Caller, message, conversation_id) -> dict:
         if not reply.tool_calls:
             answer = hide_internal_ids((reply.content or "").strip()) or "Sorry, I couldn't come up with an answer. Could you rephrase?"
             save_message(caller, conversation_id, "assistant", answer, {"tools_used": tools_used})
-            return {"conversation_id": conversation_id, "reply": answer, "tools_used": tools_used, "pending_action": None}
+            return {"conversation_id": conversation_id, "reply": answer, "tools_used": tools_used,
+                    "pending_action": None, "app_action": None}
 
         # The model wants tools. Record its request, then answer each call.
         messages.append({"role": "assistant", "content": reply.content, "tool_calls": [
@@ -169,13 +184,27 @@ def chat(caller: Caller, message, conversation_id) -> dict:
             name, args = call.function.name, parse_args(call.function.arguments)
 
             if name == NO_LOOKUP:
-                result = {"ok": True, "note": "Answer now without campus data. For app navigation, explain where the user "
-                          "can open a built-in screen. Do not claim that an upload, submission, or other action has been done. "
-                          "For general replies, do not state facts about the user's classes, dates, rooms, people, "
-                          "announcements, leave or messages unless a matching campus tool was called."}
+                result = {"ok": True, "note": "Answer now without campus data. Do not claim that an upload, submission, "
+                          "or other action has been done. Do not state facts about the user's classes, dates, rooms, "
+                          "people, assignments, attendance, announcements, leave or messages unless a matching tool was called."}
 
             elif name not in allowed:
                 result = {"error": f"Tool '{name}' is not available for a {caller.role}."}
+
+            elif name in APP_TOOLS:
+                # Operate the app: the app opens the screen / file picker / file itself.
+                try:
+                    answer, app_action = APP_TOOLS[name].prepare(caller, args)
+                except ActionProblem as problem:
+                    result = {"error": str(problem)}
+                except Exception as e:  # noqa: BLE001
+                    result = {"error": f"Couldn't do that: {e}"}
+                else:
+                    tools_used.append(name)
+                    save_message(caller, conversation_id, "assistant", answer,
+                                 {"tools_used": tools_used, "app_action": app_action.get("type")})
+                    return {"conversation_id": conversation_id, "reply": answer, "tools_used": tools_used,
+                            "pending_action": None, "app_action": app_action}
 
             elif name in ACTION_TOOLS:
                 # An action: prepare it, save it as pending, and stop to ask for Confirm.
@@ -198,7 +227,7 @@ def chat(caller: Caller, message, conversation_id) -> dict:
                     save_message(caller, conversation_id, "assistant", answer,
                                  {"tools_used": tools_used, "pending_action_id": action["id"]})
                     return {"conversation_id": conversation_id, "reply": answer,
-                            "tools_used": tools_used, "pending_action": pending}
+                            "tools_used": tools_used, "pending_action": pending, "app_action": None}
 
             else:
                 try:

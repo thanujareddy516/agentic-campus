@@ -753,6 +753,45 @@ class UniSphereService {
     return _post('/agent', {'action_id': actionId, 'decision': decision});
   }
 
+  /// Uploads a PDF / Word / text file into an AI chat (POST /documents).
+  /// The AI can then answer questions about it in that conversation.
+  Future<Map<String, dynamic>> uploadChatDocument({
+    String? conversationId,
+    required String fileName,
+    required Uint8List fileBytes,
+  }) async {
+    if (demoMode) {
+      throw Exception('AI chat is disabled in demo mode.');
+    }
+    final request = http.MultipartRequest(
+      'POST',
+      Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/documents'),
+    )
+      ..headers['Authorization'] = 'Bearer $accessToken'
+      ..files.add(
+        http.MultipartFile.fromBytes('file', fileBytes, filename: fileName),
+      );
+    if (conversationId != null) {
+      request.fields['conversation_id'] = conversationId;
+    }
+    final response = await http.Response.fromStream(
+      await request.send().timeout(const Duration(seconds: 90)),
+    );
+    dynamic decoded;
+    try {
+      decoded = jsonDecode(response.body);
+    } on FormatException {
+      decoded = null;
+    }
+    final data = decoded is Map<String, dynamic>
+        ? decoded
+        : <String, dynamic>{'error': 'The server returned an unexpected response.'};
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(data['error'] ?? 'Upload failed (${response.statusCode}).');
+    }
+    return data;
+  }
+
   Future<Map<String, dynamic>> manageUser(Map<String, dynamic> body) {
     if (demoMode) {
       throw Exception('Account management is disabled in demo mode.');

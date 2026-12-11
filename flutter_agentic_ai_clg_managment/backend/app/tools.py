@@ -41,8 +41,17 @@ def get_my_courses(caller: Caller, args: dict) -> dict:
     ids = my_course_ids(caller)
     if not ids:
         return {"courses": []}
-    rows = caller.db.table("courses").select("code, name, credits, semester").in_("id", ids).order("code").execute().data
-    return {"courses": rows}
+    rows = caller.db.table("courses").select("id, code, name, credits, semester").in_("id", ids).order("code").execute().data
+    # Include each course's materials too: people often ask "course materials" and the
+    # model may pick this tool, so it must have the real materials to answer from.
+    materials: dict[str, list] = {}
+    for m in (caller.db.table("course_materials").select("course_id, title, original_file_name")
+              .in_("course_id", ids).order("created_at", desc=True).execute().data):
+        materials.setdefault(m["course_id"], []).append(f'{m["title"]} ({m["original_file_name"]})')
+    return {"courses": [{
+        "code": r["code"], "name": r["name"], "credits": r["credits"], "semester": r["semester"],
+        "materials": materials.get(r["id"], []),
+    } for r in rows]}
 
 
 def get_timetable(caller: Caller, args: dict) -> dict:
@@ -222,8 +231,8 @@ READ_TOOLS: dict[str, ReadTool] = {
         NO_PARAMS, get_my_profile),
     "get_my_courses": ReadTool(
         ALL_ROLES,
-        "List courses with code, name and credits: the ones the student takes, the ones the teacher teaches, "
-        "or every course for the Dean.",
+        "List the user's COURSES only (code, name, credits): the ones the student takes, the ones the teacher "
+        "teaches, or every course for the Dean, with each course's uploaded materials (titles and file names).",
         NO_PARAMS, get_my_courses),
     "get_timetable": ReadTool(
         ALL_ROLES,

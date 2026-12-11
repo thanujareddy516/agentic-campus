@@ -80,8 +80,10 @@ def create_user(body: dict) -> dict:
             "employee_id": (_text(body.get("employee_id"), 40) or None) if role != "student" else None,
         }).eq("id", user_id).execute()
         if course_ids:
+            # auto_enrolled=False: the Dean chose these, so a department change never removes them.
             svc.table("student_enrollments").upsert(
-                [{"student_id": user_id, "course_id": c, "status": "active"} for c in course_ids],
+                [{"student_id": user_id, "course_id": c, "status": "active", "auto_enrolled": False}
+                 for c in course_ids],
                 on_conflict="student_id,course_id",
             ).execute()
     except APIError as e:

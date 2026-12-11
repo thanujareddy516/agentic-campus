@@ -448,6 +448,7 @@ class AiAssistantScreen extends StatefulWidget {
 
 class _AiAssistantScreenState extends State<AiAssistantScreen> {
   final _message = TextEditingController();
+  final _scrollController = ScrollController();
   List<Map<String, dynamic>> _conversations = [];
   List<Map<String, dynamic>> _messages = [];
   List<Map<String, dynamic>> _pendingActions = [];
@@ -474,6 +475,17 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     }
   }
 
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) return;
+      _scrollController.animateTo(
+        _scrollController.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
   Future<void> _openConversation(String id) async {
     setState(() {
       _loading = true;
@@ -488,6 +500,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
         _messages = messages;
         _pendingActions = actions;
       });
+      _scrollToBottom();
     } catch (error) {
       if (mounted) setState(() => _error = _messageFor(error));
     } finally {
@@ -512,15 +525,39 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
       _sending = true;
       _error = null;
       _fileAction = null;
+      _messages.add({'role': 'user', 'content': text, '_optimistic': true});
     });
     _message.clear();
+    _scrollToBottom();
     try {
       final response = await widget.service.askAgent(
         text,
         conversationId: _conversationId,
       );
-      _conversationId = response['conversation_id'] as String?;
-      if (_conversationId != null) await _openConversation(_conversationId!);
+      if (!mounted) return;
+      final id = response['conversation_id'] as String?;
+      final reply = response['reply']?.toString();
+      final pending = response['pending_action'];
+      setState(() {
+        _conversationId = id ?? _conversationId;
+        final optimistic = _messages.lastIndexWhere(
+          (row) => row['_optimistic'] == true,
+        );
+        if (optimistic != -1) _messages[optimistic].remove('_optimistic');
+        if (pending is Map) {
+          final action = Map<String, dynamic>.from(pending);
+          _pendingActions.add(action);
+          _messages.add({
+            'role': 'assistant',
+            'content': reply ?? '',
+            'metadata': {'pending_action_id': action['id']},
+          });
+        } else if (reply != null) {
+          _messages.add({'role': 'assistant', 'content': reply});
+        }
+        _sending = false;
+      });
+      _scrollToBottom();
       await _loadConversations();
       final appAction = response['app_action'];
       if (appAction is Map) {
@@ -530,6 +567,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
       if (mounted) {
         setState(() {
           _error = _messageFor(error);
+          _messages.removeWhere((row) => row['_optimistic'] == true);
           _message.text = text;
         });
       }
@@ -662,13 +700,13 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
             child: Row(
               children: [
                 OutlinedButton.icon(
-                  onPressed: _newChat,
+                  onPressed: _sending ? null : _newChat,
                   icon: const Icon(Icons.add),
                   label: const Text('New chat'),
                 ),
                 const Spacer(),
                 TextButton.icon(
-                  onPressed: _showConversationHistory,
+                  onPressed: _sending ? null : _showConversationHistory,
                   icon: const Icon(Icons.history),
                   label: const Text('Chat history'),
                 ),
@@ -681,9 +719,11 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
               : _messages.isEmpty
               ? _welcome()
               : ListView.builder(
+                  controller: _scrollController,
                   padding: const EdgeInsets.fromLTRB(18, 20, 18, 16),
-                  itemCount: _messages.length,
+                  itemCount: _messages.length + (_sending ? 1 : 0),
                   itemBuilder: (context, index) {
+                    if (index == _messages.length) return _workingBubble();
                     final row = _messages[index];
                     final isUser = row['role'] == 'user';
                     final actionId = row['metadata'] is Map
@@ -720,7 +760,10 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                               children: [
                                 Text(
                                   // The AI writes **bold** in markdown; this screen shows plain text.
-                                  (row['content']?.toString() ?? '').replaceAll('**', ''),
+                                  (row['content']?.toString() ?? '').replaceAll(
+                                    '**',
+                                    '',
+                                  ),
                                   style: const TextStyle(height: 1.45),
                                 ),
                                 if (pending != null) ...[
@@ -832,6 +875,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                 Expanded(
                   child: TextField(
                     controller: _message,
+                    enabled: !_sending,
                     minLines: 1,
                     maxLines: 5,
                     onSubmitted: (_) => _send(),
@@ -874,7 +918,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                 child: SizedBox(
                   width: double.infinity,
                   child: OutlinedButton.icon(
-                    onPressed: _newChat,
+                    onPressed: _sending ? null : _newChat,
                     icon: const Icon(Icons.add),
                     label: const Text('New chat'),
                   ),
@@ -895,8 +939,9 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                             ),
-                            onTap: () =>
-                                _openConversation(row['id'].toString()),
+                            onTap: _sending
+                                ? null
+                                : () => _openConversation(row['id'].toString()),
                           );
                         },
                       ),
@@ -909,6 +954,34 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
       ],
     );
   }
+
+  Widget _workingBubble() => Align(
+    alignment: Alignment.centerLeft,
+    child: Semantics(
+      liveRegion: true,
+      label: 'AI is working on your reply',
+      child: Card(
+        color: Colors.white,
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              SizedBox(width: 12),
+              Text('Working on your reply...'),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 
   Widget _welcome() => Center(
     child: SingleChildScrollView(
@@ -1002,6 +1075,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   @override
   void dispose() {
     _message.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 }
@@ -1528,8 +1602,7 @@ class _AccountManagementState extends State<_AccountManagement> {
       setState(() => _message = 'Enter the person\'s full name.');
       return;
     }
-    final needsPassword =
-        _action == 'create_user' || _action == 'set_password';
+    final needsPassword = _action == 'create_user' || _action == 'set_password';
     if (needsPassword && _password.text.length < 8) {
       setState(() => _message = 'Password must be at least 8 characters.');
       return;
@@ -1574,7 +1647,8 @@ class _AccountManagementState extends State<_AccountManagement> {
           'roll_number': _roll.text.trim(),
         },
         if (_role != 'student') 'employee_id': _employee.text.trim(),
-        if (_newEmail.text.trim().isNotEmpty) 'new_email': _newEmail.text.trim(),
+        if (_newEmail.text.trim().isNotEmpty)
+          'new_email': _newEmail.text.trim(),
       });
     } else if (_action == 'set_password') {
       body['password'] = _password.text;

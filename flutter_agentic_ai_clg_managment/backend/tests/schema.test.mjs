@@ -212,3 +212,25 @@ test("uploaded documents are private to the uploader", async () => {
   assert.equal(await one("service_role", `select count(*)::int from chat_documents where conversation_id = $1`, [conv]), 0,
     "deleting the chat deletes its documents");
 });
+
+// ---------------------------------------------------------------- automatic enrolment
+test("new students are enrolled automatically; teachers are not", async () => {
+  // A brand-new sign-up after the courses exist.
+  const r = await db.query(`insert into auth.users (email) values ('newstudent@unisphere.test') returning id`);
+  const id = r.rows[0].id;
+  const codes = async () => (await db.query(
+    `select coalesce(string_agg(c.code, ',' order by c.code), '') s from student_enrollments e
+     join courses c on c.id = e.course_id where e.student_id = $1`, [id])).rows[0].s;
+  assert.equal(await codes(), "CS301,CS302", "new student gets every course that has classes");
+
+  // The outsider (created before any courses existed) is untouched by later changes elsewhere.
+  assert.equal((await db.query(`select count(*)::int n from student_enrollments where student_id = $1`, [ids.outsider])).rows[0].n, 0);
+
+  // Made a teacher by the Dean -> student enrolments removed.
+  await db.query(`update profiles set role = 'teacher' where id = $1`, [id]);
+  assert.equal(await codes(), "", "a teacher has no student enrolments");
+
+  // Back to student -> enrolled again.
+  await db.query(`update profiles set role = 'student' where id = $1`, [id]);
+  assert.equal(await codes(), "CS301,CS302");
+});

@@ -456,6 +456,9 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   bool _loading = false;
   bool _sending = false;
 
+  /// A file the AI asked to choose or open, waiting for the user's click.
+  Map<String, dynamic>? _fileAction;
+
   @override
   void initState() {
     super.initState();
@@ -498,6 +501,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
       _messages = [];
       _pendingActions = [];
       _error = null;
+      _fileAction = null;
     });
   }
 
@@ -507,6 +511,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     setState(() {
       _sending = true;
       _error = null;
+      _fileAction = null;
     });
     _message.clear();
     try {
@@ -533,14 +538,41 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     }
   }
 
-  /// Does what the AI agent asked the app to do: open a screen, open a file,
-  /// or open the file picker and upload the chosen file.
+  /// Does what the AI agent asked the app to do.
+  /// Opening a screen happens right away. Choosing or opening a FILE waits for
+  /// the user's click on a button: browsers only allow file pickers and new tabs
+  /// straight after a click, and the AI's reply arrives seconds later.
   Future<void> _runAppAction(Map<String, dynamic> action) async {
+    if (action['type'] == 'open_screen') {
+      final screen = action['screen']?.toString();
+      if (screen != null) widget.onNavigate?.call(screen);
+      return;
+    }
+    if (action['type'] == 'pick_file' || action['type'] == 'open_file') {
+      if (mounted) setState(() => _fileAction = action);
+    }
+  }
+
+  /// Runs when the user clicks "Choose file" / "Open file" in the chat.
+  Future<void> _doFileAction() async {
+    final action = _fileAction;
+    if (action == null) return;
+    setState(() {
+      _fileAction = null;
+      _sending = true;
+      _error = null;
+    });
+    try {
+      await _performFileAction(action);
+    } catch (error) {
+      if (mounted) setState(() => _error = _messageFor(error));
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _performFileAction(Map<String, dynamic> action) async {
     switch (action['type']) {
-      case 'open_screen':
-        final screen = action['screen']?.toString();
-        if (screen != null) widget.onNavigate?.call(screen);
-        return;
       case 'open_file':
         final path = action['file_path']?.toString();
         if (path == null) return;
@@ -735,6 +767,55 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                   },
                 ),
         ),
+        if (_fileAction != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 760),
+              child: Card(
+                color: const Color(0xFFEAF0FF),
+                elevation: 0,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    children: [
+                      Icon(
+                        _fileAction!['type'] == 'open_file'
+                            ? Icons.description_outlined
+                            : Icons.attach_file,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          _fileAction!['type'] == 'open_file'
+                              ? 'Open ${_fileAction!['file_name'] ?? 'the file'}'
+                              : 'Choose a file to upload${_fileAction!['label'] != null ? ' for ${_fileAction!['label']}' : ''}',
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => setState(() => _fileAction = null),
+                        child: const Text('Not now'),
+                      ),
+                      const SizedBox(width: 6),
+                      FilledButton.icon(
+                        onPressed: _sending ? null : _doFileAction,
+                        icon: Icon(
+                          _fileAction!['type'] == 'open_file'
+                              ? Icons.open_in_new
+                              : Icons.upload_file,
+                        ),
+                        label: Text(
+                          _fileAction!['type'] == 'open_file'
+                              ? 'Open file'
+                              : 'Choose file',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
         if (_error != null)
           _ErrorBanner(
             message: _error!,

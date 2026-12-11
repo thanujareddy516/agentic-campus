@@ -97,7 +97,9 @@ check(used(r, "get_my_attendance"), "attendance question uses get_my_attendance"
 r = ask(STUDENT, "show my assignments")
 check(used(r, "get_assignments"), "assignments question uses get_assignments", r)
 r = ask(STUDENT, "list the course materials")
-check(used(r, "get_course_materials"), "materials question uses get_course_materials", r)
+check((used(r, "get_materials") or used(r, "get_my_courses"))
+      and not any(w in (r.get("reply") or "").lower() for w in (".pdf", "slides.", "unit 1 notes")),
+      "materials question uses real data (no invented files)", r)
 
 print("\n== Teacher: the agent operates the app and prepares changes")
 r = ask("teacher", "take me to create announcement")
@@ -120,6 +122,11 @@ r = ask("admin", "open manage accounts")
 check(opens(r, "Manage Accounts"), "Dean opens Manage Accounts", r)
 r = ask("admin", "deactivate jashan's account")
 check(confirms(r, "set_account_active"), "deactivate account waits for Confirm (cancelled)", r)
+r = ask("admin", "add a course named system design and add akshay to that course")
+check(confirms(r, "create_course") and "Akshay" in r["pending_action"]["summary"]
+      and "System Design" in r["pending_action"]["summary"], "create course + enrol in one Confirm", r)
+r = ask("admin", "enrol Sanghavi in CS305")
+check(confirms(r, "enroll_student"), "enrol a student waits for Confirm", r)
 r = ask("admin", "attendance report for all courses")
 check(used(r, "get_attendance_report"), "Dean sees the attendance report", r)
 

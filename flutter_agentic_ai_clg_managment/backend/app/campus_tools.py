@@ -190,9 +190,10 @@ READ_TOOLS: dict[str, ReadTool] = {
         {"type": "object", "properties": {"assignment": {"type": "string", "description": "Assignment title or part of it."}},
          "required": ["assignment"], "additionalProperties": False},
         get_assignment_submissions),
-    "get_course_materials": ReadTool(
+    "get_materials": ReadTool(
         ALL,
-        "List course materials (notes, slides, files) the user can see. Optionally one course.",
+        "List the course MATERIALS (uploaded notes, slides, PDFs, files) the user can see, with titles and file names. "
+        "Use this for ANY question about materials, notes, slides or files, never get_my_courses. Optionally one course.",
         {"type": "object", "properties": {"course_code": {"type": "string"}}, "additionalProperties": False},
         get_course_materials),
     "get_my_attendance": ReadTool(
@@ -601,6 +602,125 @@ def execute_set_account_active(caller, args):
     return True, f"✅ {args['who']}'s account is now {'active' if args['active'] else 'deactivated'}."
 
 
+# --- Dean: courses and enrolment ---------------------------------------------
+
+def _find_student(caller, name):
+    q = like_safe(clean_text(name, 80))
+    if not q:
+        raise ActionProblem("Ask which student.")
+    rows = (caller.db.table("profiles").select("id, full_name, roll_number")
+            .eq("role", "student").eq("is_active", True).ilike("full_name", f"%{q}%").limit(10).execute().data)
+    if not rows:
+        rows = (caller.db.table("profiles").select("id, full_name, roll_number")
+                .eq("role", "student").ilike("roll_number", q).limit(10).execute().data)
+    return pick_one(rows, "student", lambda r: f"{r['full_name']}" + (f" ({r['roll_number']})" if r.get("roll_number") else ""))
+
+
+def _new_course_code(caller, name: str) -> str:
+    """'System Design' -> 'SD101' (or SD102... if taken)."""
+    letters = "".join(w[0] for w in name.split() if w[:1].isalpha()).upper()[:3] or "CRS"
+    taken = {r["code"] for r in caller.db.table("courses").select("code").ilike("code", f"{letters}%").execute().data}
+    n = 101
+    while f"{letters}{n}" in taken:
+        n += 1
+    return f"{letters}{n}"
+
+
+def prepare_create_course(caller, args):
+    name = clean_text(args.get("name"), 120)
+    if not name:
+        raise ActionProblem("Ask for the course name.")
+    if name.islower():  # "system design" -> "System Design"
+        name = name.title()
+    code = clean_text(args.get("code"), 20).upper().replace(" ", "") or _new_course_code(caller, name)
+    if caller.db.table("courses").select("id").ilike("code", code).execute().data:
+        raise ActionProblem(f"A course with code {code} already exists.")
+    dept = None
+    if clean_text(args.get("department_code"), 20):
+        rows = caller.db.table("departments").select("id, code, name").ilike("code", clean_text(args.get("department_code"), 20)).execute().data
+        if not rows:
+            raise ActionProblem(f"There's no department {args.get('department_code')}.")
+        dept = rows[0]
+    try:
+        credits = int(args.get("credits") or 3)
+        semester = int(args["semester"]) if args.get("semester") not in (None, "") else None
+    except (TypeError, ValueError):
+        raise ActionProblem("Credits and semester must be whole numbers.") from None
+    students = [_find_student(caller, n) for n in (args.get("enroll_students") or []) if clean_text(n, 80)]
+    summary = (f"Create course **{code} {name}** ({credits} credits"
+               + (f", semester {semester}" if semester else "") + (f", {dept['code']}" if dept else "") + ")")
+    if students:
+        summary += " and enrol " + ", ".join(s["full_name"] for s in students)
+    return summary + ".", {
+        "code": code, "name": name, "credits": credits, "semester": semester,
+        "department_id": dept["id"] if dept else None,
+        "student_ids": [s["id"] for s in students], "student_names": [s["full_name"] for s in students],
+    }
+
+
+def execute_create_course(caller, args):
+    try:
+        course = caller.db.table("courses").insert({
+            "code": args["code"], "name": args["name"], "credits": args["credits"],
+            "semester": args["semester"], "department_id": args["department_id"],
+        }).execute().data[0]
+        if args["student_ids"]:
+            caller.db.table("student_enrollments").upsert(
+                [{"student_id": sid, "course_id": course["id"], "status": "active", "auto_enrolled": False}
+                 for sid in args["student_ids"]], on_conflict="student_id,course_id").execute()
+    except APIError as e:
+        return False, f"Couldn't create the course: {friendly(e)}"
+    msg = f"✅ Course {args['code']} {args['name']} created"
+    if args["student_names"]:
+        msg += " and " + ", ".join(args["student_names"]) + " enrolled"
+    return True, msg + ". Add its classes with the timetable (e.g. 'add a " + args["code"] + " class on Monday 10:00–11:00 with Prof. Nithya')."
+
+
+def prepare_enroll_student(caller, args):
+    course = find_my_course(caller, clean_text(args.get("course_code"), 40))
+    if not course:  # also allow the course name
+        rows = caller.db.table("courses").select("id, code, name").ilike("name", f"%{like_safe(clean_text(args.get('course_code'), 80))}%").limit(10).execute().data
+        course = pick_one(rows, "course", lambda r: f"{r['code']} {r['name']}") if rows else None
+    if not course:
+        raise ActionProblem("I couldn't find that course.")
+    student = _find_student(caller, args.get("student_name"))
+    existing = (caller.db.table("student_enrollments").select("status").eq("course_id", course["id"])
+                .eq("student_id", student["id"]).execute().data)
+    if existing and existing[0]["status"] == "active":
+        raise ActionProblem(f"{student['full_name']} is already enrolled in {course['code']}.")
+    return (f"Enrol {student['full_name']} in {course['code']} {course['name']}.",
+            {"student_id": student["id"], "course_id": course["id"], "who": student["full_name"], "label": course["code"]})
+
+
+def execute_enroll_student(caller, args):
+    try:
+        caller.db.table("student_enrollments").upsert({
+            "student_id": args["student_id"], "course_id": args["course_id"], "status": "active", "auto_enrolled": False,
+        }, on_conflict="student_id,course_id").execute()
+    except APIError as e:
+        return False, f"Couldn't enrol: {friendly(e)}"
+    return True, f"✅ {args['who']} enrolled in {args['label']}."
+
+
+def prepare_unenroll_student(caller, args):
+    course = find_my_course(caller, clean_text(args.get("course_code"), 40))
+    if not course:
+        raise ActionProblem("I couldn't find that course.")
+    student = pick_one(find_enrolled_students(caller, course["id"], clean_text(args.get("student_name"), 80)),
+                       "student", lambda r: r.get("full_name") or "?")
+    return (f"Remove {student['full_name']} from {course['code']} {course['name']}.",
+            {"student_id": student["id"], "course_id": course["id"], "who": student["full_name"], "label": course["code"]})
+
+
+def execute_unenroll_student(caller, args):
+    try:
+        done = (caller.db.table("student_enrollments").delete().eq("student_id", args["student_id"])
+                .eq("course_id", args["course_id"]).execute().data)
+    except APIError as e:
+        return False, f"Couldn't remove: {friendly(e)}"
+    return (True, f"✅ {args['who']} removed from {args['label']}.") if done else (False, "Couldn't remove: only the Dean can do that.")
+
+
 def _assignment_param(desc="Assignment title or part of it (or the course code if it has one assignment)."):
     return {"type": "string", "description": desc}
 
@@ -686,6 +806,27 @@ ACTION_TOOLS: dict[str, ActionTool] = {
             "start_time": {"type": "string", "description": "HH:MM, if the course has several classes that day"},
         }, "required": ["course_code", "day"], "additionalProperties": False},
         prepare_remove_class, execute_remove_class),
+    "create_course": ActionTool(
+        ["admin"], "Dean: create a new course, and optionally enrol students in it in the same step "
+        "(e.g. 'add a course called System Design and add Akshay to it'). The code is generated if not given. "
+        "Needs confirmation.",
+        {"type": "object", "properties": {
+            "name": {"type": "string"}, "code": {"type": "string", "description": "Optional, e.g. CS310"},
+            "department_code": {"type": "string", "description": "Optional, e.g. CSE"},
+            "credits": {"type": "integer", "minimum": 1, "maximum": 10}, "semester": {"type": "integer", "minimum": 1, "maximum": 12},
+            "enroll_students": {"type": "array", "items": {"type": "string"}, "description": "Names of students to enrol"},
+        }, "required": ["name"], "additionalProperties": False},
+        prepare_create_course, execute_create_course),
+    "enroll_student": ActionTool(
+        ["admin"], "Dean: enrol a student in a course (by course code or name). Needs confirmation.",
+        {"type": "object", "properties": {"student_name": {"type": "string"}, "course_code": {"type": "string"}},
+         "required": ["student_name", "course_code"], "additionalProperties": False},
+        prepare_enroll_student, execute_enroll_student),
+    "unenroll_student": ActionTool(
+        ["admin"], "Dean: remove a student from a course. Needs confirmation.",
+        {"type": "object", "properties": {"student_name": {"type": "string"}, "course_code": {"type": "string"}},
+         "required": ["student_name", "course_code"], "additionalProperties": False},
+        prepare_unenroll_student, execute_unenroll_student),
     "set_student_section": ActionTool(
         ["admin"], "Dean: put a student in a section (e.g. A, B) for a course. Needs confirmation.",
         {"type": "object", "properties": {

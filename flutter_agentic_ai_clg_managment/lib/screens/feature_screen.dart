@@ -687,7 +687,8 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  row['content']?.toString() ?? '',
+                                  // The AI writes **bold** in markdown; this screen shows plain text.
+                                  (row['content']?.toString() ?? '').replaceAll('**', ''),
                                   style: const TextStyle(height: 1.45),
                                 ),
                                 if (pending != null) ...[

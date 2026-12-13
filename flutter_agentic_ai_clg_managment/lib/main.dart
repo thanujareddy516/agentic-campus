@@ -21,7 +21,7 @@ const _supabasePublishableKey = String.fromEnvironment(
 // The AI backend hosted on Render (see render.yaml at the repo root).
 const _backendUrl = String.fromEnvironment(
   'BACKEND_URL',
-  defaultValue: 'https://unisphere-backend.onrender.com',
+  defaultValue: 'https://unisphere-backend-tgib.onrender.com',
 );
 const _demoMode = bool.fromEnvironment('DEMO_MODE');
 

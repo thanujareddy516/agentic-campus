@@ -1,0 +1,50 @@
+name: Deploy website (GitHub Pages)
+
+# Builds the Flutter web app and publishes it at
+# https://thanujareddy516.github.io/agentic-campus/
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: flutter_agentic_ai_clg_managment
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      # base-href must match the repo name, because the site lives under /agentic-campus/
+      - run: flutter build web --release --base-href /agentic-campus/
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: flutter_agentic_ai_clg_managment/build/web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

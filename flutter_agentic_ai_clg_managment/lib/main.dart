@@ -6,11 +6,23 @@ import 'screens/feature_screen.dart';
 import 'screens/sign_in_screen.dart';
 import 'services/unisphere_service.dart';
 
-const _supabaseUrl = String.fromEnvironment('SUPABASE_URL');
+// Public connection settings, built in so the app works for everyone.
+// The publishable key is meant to be public: row-level security in the
+// database decides what each signed-in user can see and change.
+// (They can still be overridden with --dart-define when running locally.)
+const _supabaseUrl = String.fromEnvironment(
+  'SUPABASE_URL',
+  defaultValue: 'https://hiiflkjmwcssewanewuq.supabase.co',
+);
 const _supabasePublishableKey = String.fromEnvironment(
   'SUPABASE_PUBLISHABLE_KEY',
+  defaultValue: 'sb_publishable_fCOXq1cD4WSOKHnDDjU0Uw_Vigk4ZqR',
 );
-const _backendUrl = String.fromEnvironment('BACKEND_URL', defaultValue: '');
+// The AI backend hosted on Render (see render.yaml at the repo root).
+const _backendUrl = String.fromEnvironment(
+  'BACKEND_URL',
+  defaultValue: 'https://unisphere-backend.onrender.com',
+);
 const _demoMode = bool.fromEnvironment('DEMO_MODE');
 
 Future<void> main() async {

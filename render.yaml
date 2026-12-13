@@ -1,0 +1,27 @@
+# Render Blueprint: hosts the UniSphere AI backend (FastAPI) so the app's
+# AI Assistant works without anyone's laptop running the server.
+# Render dashboard -> New -> Blueprint -> pick this repo.
+services:
+  - type: web
+    name: unisphere-backend
+    runtime: python
+    plan: free
+    region: singapore
+    rootDir: flutter_agentic_ai_clg_managment/backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.10
+      # Secret values: Render asks for these when the Blueprint is created.
+      # They are typed into Render only, never committed to GitHub.
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: NVIDIA_API_KEY
+        sync: false

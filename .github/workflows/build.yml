@@ -44,12 +44,22 @@ jobs:
           mkdir -p ~/.gradle/init.d
           cat > ~/.gradle/init.d/maven-mirror.gradle <<'EOF'
           def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          // Plugins (incl. Flutter's own Gradle tools): mirror is checked first.
           beforeSettings { settings ->
               settings.pluginManagement.repositories { maven { url = uri(mirror) } }
           }
-          allprojects {
-              buildscript.repositories { maven { url = uri(mirror) } }
-              repositories { maven { url = uri(mirror) } }
+          // Libraries: builds that only allow repositories from their settings file
+          // (like Flutter's tools) get it there; normal projects get it directly.
+          settingsEvaluated { settings ->
+              def mode = settings.dependencyResolutionManagement.repositoriesMode.get()
+              if (mode == org.gradle.api.initialization.resolve.RepositoriesMode.PREFER_PROJECT) {
+                  settings.gradle.allprojects { p ->
+                      p.buildscript.repositories { maven { url = uri(mirror) } }
+                      p.repositories { maven { url = uri(mirror) } }
+                  }
+              } else {
+                  settings.dependencyResolutionManagement.repositories { maven { url = uri(mirror) } }
+              }
           }
           EOF
 

@@ -1,6 +1,7 @@
 import 'package:file_picker/file_picker.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../attendance/attendance_screen.dart';
@@ -448,6 +449,7 @@ class AiAssistantScreen extends StatefulWidget {
 
 class _AiAssistantScreenState extends State<AiAssistantScreen> {
   final _message = TextEditingController();
+  late final _messageFocusNode = FocusNode(onKeyEvent: _onMessageKey);
   final _scrollController = ScrollController();
   List<Map<String, dynamic>> _conversations = [];
   List<Map<String, dynamic>> _messages = [];
@@ -473,6 +475,17 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     } catch (error) {
       if (mounted) setState(() => _error = _messageFor(error));
     }
+  }
+
+  KeyEventResult _onMessageKey(FocusNode node, KeyEvent event) {
+    final isEnter =
+        event.logicalKey == LogicalKeyboardKey.enter ||
+        event.logicalKey == LogicalKeyboardKey.numpadEnter;
+    if (!isEnter || HardwareKeyboard.instance.isShiftPressed) {
+      return KeyEventResult.ignored;
+    }
+    if (event is KeyDownEvent) _send();
+    return KeyEventResult.handled;
   }
 
   void _scrollToBottom() {
@@ -875,9 +888,11 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                 Expanded(
                   child: TextField(
                     controller: _message,
+                    focusNode: _messageFocusNode,
                     enabled: !_sending,
                     minLines: 1,
                     maxLines: 5,
+                    textInputAction: TextInputAction.send,
                     onSubmitted: (_) => _send(),
                     decoration: InputDecoration(
                       hintText: 'Message UniSphere…',
@@ -1075,6 +1090,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   @override
   void dispose() {
     _message.dispose();
+    _messageFocusNode.dispose();
     _scrollController.dispose();
     super.dispose();
   }

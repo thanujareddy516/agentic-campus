@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../services/unisphere_service.dart';
+import 'attendance_presence_tracker.dart';
 import 'roll_beacon.dart';
 
 class TeacherAttendanceScreen extends StatefulWidget {
@@ -20,6 +23,12 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
   late final Future<List<Map<String, dynamic>>> _courses;
   final Set<String> _seen = {};
   final Set<String> _confirmed = {};
+  final Set<String> _pending = {};
+  final Set<String> _saving = {};
+  final _presence = AttendancePresenceTracker();
+  final _clock = Stopwatch();
+  Timer? _ticker;
+  int _minimumMinutes = 5;
 
   String? _courseId;
   String? _sessionId;
@@ -39,40 +48,75 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
       } else if (call.method == 'rollSeen') {
         final data = Map<String, dynamic>.from(call.arguments as Map);
         final roll = RollBeacon.decode(data['uuid'].toString());
-        if (roll != null) setState(() => _seen.add(roll));
+        final rssi = (data['rssi'] as num?)?.toInt();
+        if (_scanning &&
+            roll != null &&
+            rssi != null &&
+            rssi >= _presence.minimumRssi) {
+          _presence.observe(roll, rssi, _clock.elapsed);
+          setState(() => _seen.add(roll));
+          unawaited(_maybeConfirm(roll));
+        }
       } else if (call.method == 'checkIn') {
         final data = Map<String, dynamic>.from(call.arguments as Map);
         final roll = RollBeacon.decodeCheckIn(data['payload'] as List<int>);
-        if (roll != null) {
-          await _saveCheckIn(roll);
+        if (_scanning && roll != null) {
+          setState(() {
+            _seen.add(roll);
+            _pending.add(roll);
+            _status = 'Check-in received for ${roll}. Waiting for nearby time.';
+          });
+          unawaited(_maybeConfirm(roll));
         }
       }
     });
   }
 
-  Future<void> _saveCheckIn(String roll) async {
+  Future<void> _maybeConfirm(String roll) async {
     final sessionId = _sessionId;
-    if (sessionId == null) return;
+    if (sessionId == null ||
+        !_scanning ||
+        !_pending.contains(roll) ||
+        _confirmed.contains(roll) ||
+        _saving.contains(roll))
+      return;
+    if (!_presence.qualified(
+      roll,
+      _clock.elapsed,
+      Duration(minutes: _minimumMinutes),
+    ))
+      return;
+
+    _saving.add(roll);
     try {
       await widget.service.recordAttendanceCheckIn(
         sessionId: sessionId,
         rollNumber: roll,
       );
-      if (mounted) {
+      if (mounted && _sessionId == sessionId) {
         setState(() {
-          _seen.add(roll);
           _confirmed.add(roll);
-          _status = 'Attendance saved for $roll.';
+          _pending.remove(roll);
+          _status =
+              'Attendance saved for ${roll} after ${_minimumMinutes} minutes nearby.';
         });
       }
     } catch (error) {
-      if (mounted)
-        setState(() => _status = 'Could not save attendance for $roll: $error');
+      if (mounted && _sessionId == sessionId) {
+        setState(() {
+          _pending.remove(roll);
+          _status = 'Could not save attendance for ${roll}: ${error}';
+        });
+      }
+    } finally {
+      _saving.remove(roll);
     }
   }
 
   @override
   void dispose() {
+    _ticker?.cancel();
+    _clock.stop();
     _channel.invokeMethod('stop');
     if (_sessionId != null) {
       widget.service.closeAttendanceSession(_sessionId!).catchError((_) {});
@@ -88,12 +132,22 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
       await _channel.invokeMethod('startTeacherServer');
       _sessionId = await widget.service.startAttendanceSession(_courseId!);
       await _channel.invokeMethod('startRollScan');
+      _presence.clear();
+      _clock
+        ..reset()
+        ..start();
+      _ticker?.cancel();
+      _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted && _scanning) setState(() {});
+      });
       if (mounted) {
         setState(() {
           _seen.clear();
           _confirmed.clear();
+          _pending.clear();
+          _saving.clear();
           _scanning = true;
-          _status = 'Scanning for students…';
+          _status = 'Scanning for students. Keep this screen open.';
         });
       }
     } on PlatformException catch (e) {
@@ -117,8 +171,19 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
   }
 
   Future<void> _stop() async {
-    await _channel.invokeMethod('stop');
     final sessionId = _sessionId;
+    _sessionId = null;
+    if (mounted) setState(() => _scanning = false);
+    _ticker?.cancel();
+    _ticker = null;
+    _clock.stop();
+    var stopError = false;
+    try {
+      await _channel.invokeMethod('stop');
+    } catch (error) {
+      stopError = true;
+      if (mounted) setState(() => _status = 'Bluetooth could not stop: $error');
+    }
     var closeError = false;
     if (sessionId != null) {
       try {
@@ -131,13 +196,23 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
           );
       }
     }
-    _sessionId = null;
-    if (mounted) {
-      setState(() {
-        _scanning = false;
-        if (!closeError) _status = 'Scan stopped.';
-      });
+    if (mounted && !closeError && !stopError) {
+      setState(() => _status = 'Scan stopped.');
     }
+  }
+
+  String _presenceStatus(String roll) {
+    if (_confirmed.contains(roll)) return 'Present: minimum time completed';
+    final progress = _presence.progress(roll, _clock.elapsed);
+    if (progress == null) return 'Signal lost; timer restarts when nearby';
+    final remaining = Duration(minutes: _minimumMinutes) - progress;
+    final seconds = remaining.inSeconds.clamp(0, 600);
+    final time =
+        '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
+    final prefix = _pending.contains(roll)
+        ? 'Check-in received'
+        : 'Signal detected';
+    return '${prefix} | ${time} remaining';
   }
 
   @override
@@ -181,6 +256,26 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
                   : (value) => setState(() => _courseId = value),
             ),
             const SizedBox(height: 16),
+            DropdownButtonFormField<int>(
+              initialValue: _minimumMinutes,
+              decoration: const InputDecoration(
+                labelText: 'Minimum continuous nearby time',
+              ),
+              items: [
+                for (final minutes in const [1, 3, 5, 10])
+                  DropdownMenuItem(
+                    value: minutes,
+                    child: Text('${minutes} minute${minutes == 1 ? '' : 's'}'),
+                  ),
+              ],
+              onChanged: _scanning
+                  ? null
+                  : (minutes) {
+                      if (minutes != null)
+                        setState(() => _minimumMinutes = minutes);
+                    },
+            ),
+            const SizedBox(height: 16),
             if (_scanning)
               OutlinedButton(
                 onPressed: _stop,
@@ -192,7 +287,9 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
                 child: const Text('Record attendance'),
               ),
             const SizedBox(height: 16),
-            Text('Detected: ${rolls.length} • Confirmed: ${_confirmed.length}'),
+            Text(
+              'Detected: ${rolls.length} | Waiting: ${_pending.length} | Present: ${_confirmed.length}',
+            ),
             Text(_status),
             const Divider(),
             for (final roll in rolls)
@@ -206,11 +303,7 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
                       : Colors.orange,
                 ),
                 title: Text(roll),
-                subtitle: Text(
-                  _confirmed.contains(roll)
-                      ? 'Confirmation received'
-                      : 'Bluetooth signal detected',
-                ),
+                subtitle: Text(_presenceStatus(roll)),
               ),
           ],
         );

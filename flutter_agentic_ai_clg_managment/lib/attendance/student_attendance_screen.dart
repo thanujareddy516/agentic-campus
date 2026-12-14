@@ -24,7 +24,7 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
 
   bool _broadcasting = false;
   bool _sending = false;
-  bool _confirmed = false;
+  bool _requestDelivered = false;
   String _status = '';
   late Future<List<Map<String, dynamic>>> _records;
 
@@ -42,8 +42,10 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
       setState(() {
         _status = message;
         if (message.contains('CHECK-IN written')) {
-          _confirmed = true;
+          _requestDelivered = true;
           _sending = false;
+          _status =
+              'Request sent. Stay nearby until the teacher marks you present.';
           _records = widget.service.loadMyAttendance();
         } else if (message.contains('failed') || message.contains('missing')) {
           _sending = false;
@@ -77,7 +79,7 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
       if (mounted) {
         setState(() {
           _broadcasting = true;
-          _confirmed = false;
+          _requestDelivered = false;
           _status = 'Broadcasting $roll. Keep this screen open.';
         });
       }
@@ -95,7 +97,7 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
 
     setState(() {
       _sending = true;
-      _confirmed = false;
+      _requestDelivered = false;
       _status = 'Looking for the teacher’s phone…';
     });
 
@@ -126,7 +128,7 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
       setState(() {
         _broadcasting = false;
         _sending = false;
-        _confirmed = false;
+        _requestDelivered = false;
         _status = 'Broadcast stopped.';
       });
     }
@@ -158,7 +160,10 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
           ),
         ],
         const SizedBox(height: 16),
-        if (_confirmed) const Text('Confirmation sent to teacher'),
+        if (_requestDelivered)
+          const Text(
+            'Check-in request delivered. Attendance is still pending until the nearby timer finishes.',
+          ),
         Text(_status),
         const Divider(height: 32),
         Row(
@@ -206,15 +211,28 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
         ? '${course['code'] ?? ''}  ${course['name'] ?? ''}'
         : 'Class';
     final present = row['status'] == 'present';
+    final pending = !present && session is Map && session['closed_at'] == null;
     return Card(
       child: ListTile(
         leading: Icon(
-          present ? Icons.check_circle : Icons.cancel_outlined,
-          color: present ? Colors.green : Colors.redAccent,
+          present
+              ? Icons.check_circle
+              : pending
+              ? Icons.hourglass_empty
+              : Icons.cancel_outlined,
+          color: present
+              ? Colors.green
+              : pending
+              ? Colors.orange
+              : Colors.redAccent,
         ),
         title: Text(courseName),
         subtitle: Text(
-          '${session is Map ? session['session_date'] ?? '' : ''}  •  ${present ? 'Present' : 'Absent'}',
+          '${session is Map ? session['session_date'] ?? '' : ''}  •  ${present
+              ? 'Present'
+              : pending
+              ? 'Pending'
+              : 'Absent'}',
         ),
       ),
     );

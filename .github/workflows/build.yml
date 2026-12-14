@@ -52,7 +52,9 @@ jobs:
           esac
           # Same signing key every time, so each APK installs as an update.
           if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/unisphere.p12"
+            # tr removes spaces/line breaks that copy-paste can add.
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/unisphere.p12" \
+              || { echo "::error::ANDROID_KEYSTORE_BASE64 is not the exact text of ANDROID_KEYSTORE_BASE64.txt. Paste it again." >&2; exit 1; }
             export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/unisphere.p12"
           else
             echo "::warning::No signing key secrets: APK signed with a temporary key and won't update over older installs."

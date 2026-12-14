@@ -1,10 +1,12 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'screens/feature_screen.dart';
 import 'screens/sign_in_screen.dart';
 import 'services/unisphere_service.dart';
+import 'services/update_checker.dart';
 
 // Public connection settings, built in so the app works for everyone.
 // The publishable key is meant to be public: row-level security in the
@@ -258,6 +260,43 @@ class UniSphereHome extends StatefulWidget {
 
 class _UniSphereHomeState extends State<UniSphereHome> {
   String _page = 'Timetable';
+
+  @override
+  void initState() {
+    super.initState();
+    _checkForUpdate();
+  }
+
+  /// Android app only: if GitHub has a newer APK, offer to download it.
+  Future<void> _checkForUpdate() async {
+    final latest = await newerBuildAvailable();
+    if (latest == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showMaterialBanner(
+      MaterialBanner(
+        leading: const Icon(Icons.system_update, color: blue),
+        content: Text(
+          'A new version of UniSphere is available (build $latest, you have $appBuild).',
+        ),
+        actions: [
+          TextButton(
+            onPressed: messenger.hideCurrentMaterialBanner,
+            child: const Text('Later'),
+          ),
+          FilledButton(
+            onPressed: () {
+              messenger.hideCurrentMaterialBanner();
+              launchUrl(
+                Uri.parse(latestApkUrl),
+                mode: LaunchMode.externalApplication,
+              );
+            },
+            child: const Text('Update'),
+          ),
+        ],
+      ),
+    );
+  }
 
   List<String> get _pages {
     final role = widget.profile['role']?.toString() ?? 'student';

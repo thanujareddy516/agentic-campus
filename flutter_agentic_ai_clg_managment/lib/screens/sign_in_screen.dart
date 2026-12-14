@@ -13,10 +13,77 @@ class SignInScreen extends StatefulWidget {
 }
 
 class _SignInScreenState extends State<SignInScreen> {
+  final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _confirm = TextEditingController();
   bool _loading = false;
+  bool _signUp = false; // false = Sign in, true = Create account
   String? _error;
+  String? _info;
+
+  void _switchMode() => setState(() {
+    _signUp = !_signUp;
+    _error = null;
+    _info = null;
+  });
+
+  void _submit() => _signUp ? _createAccount() : _signIn();
+
+  // New accounts start inactive: the Dean approves them in Manage Accounts.
+  Future<void> _createAccount() async {
+    final name = _name.text.trim();
+    final email = _email.text.trim();
+    String? problem;
+    if (name.isEmpty) {
+      problem = 'Enter your full name.';
+    } else if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
+      problem = 'Enter a valid email.';
+    } else if (_password.text.length < 8) {
+      problem = 'Password must be at least 8 characters.';
+    } else if (_password.text != _confirm.text) {
+      problem = 'The passwords do not match.';
+    }
+    if (problem != null) {
+      setState(() => _error = problem);
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _error = null;
+      _info = null;
+    });
+    try {
+      final result = await Supabase.instance.client.auth.signUp(
+        email: email,
+        password: _password.text,
+        data: {'full_name': name},
+      );
+      if (!mounted) return;
+      if (result.session == null) {
+        // Supabase asks the person to confirm their email first.
+        setState(() {
+          _signUp = false;
+          _password.clear();
+          _confirm.clear();
+          _info =
+              'Account created. Confirm your email from the link we sent, '
+              'then wait for the Dean to approve your account.';
+        });
+      }
+      // With a session, the app opens and shows "waiting for approval".
+    } on AuthException catch (error) {
+      setState(
+        () => _error = error.message.toLowerCase().contains('already')
+            ? 'An account with this email already exists. Sign in instead.'
+            : error.message,
+      );
+    } catch (error) {
+      setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
 
   Future<void> _signIn() async {
     setState(() {
@@ -59,8 +126,8 @@ class _SignInScreenState extends State<SignInScreen> {
                   children: [
                     const Icon(Icons.school, color: blue, size: 52),
                     const SizedBox(height: 12),
-                    const Text(
-                      'Welcome to UniSphere',
+                    Text(
+                      _signUp ? 'Create your account' : 'Welcome to UniSphere',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 25,
@@ -69,12 +136,27 @@ class _SignInScreenState extends State<SignInScreen> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    const Text(
-                      'Sign in with your university account',
+                    Text(
+                      _signUp
+                          ? 'The Dean will approve your account before you can use UniSphere'
+                          : 'Sign in with your university account',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: Colors.blueGrey),
                     ),
                     const SizedBox(height: 26),
+                    if (_signUp) ...[
+                      TextField(
+                        controller: _name,
+                        textCapitalization: TextCapitalization.words,
+                        autofillHints: const [AutofillHints.name],
+                        decoration: const InputDecoration(
+                          labelText: 'Full name',
+                          prefixIcon: Icon(Icons.person_outline),
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                    ],
                     TextField(
                       controller: _email,
                       keyboardType: TextInputType.emailAddress,
@@ -92,14 +174,39 @@ class _SignInScreenState extends State<SignInScreen> {
                     TextField(
                       controller: _password,
                       obscureText: true,
-                      autofillHints: const [AutofillHints.password],
-                      onSubmitted: (_) => _signIn(),
+                      autofillHints: [
+                        _signUp
+                            ? AutofillHints.newPassword
+                            : AutofillHints.password,
+                      ],
+                      onSubmitted: (_) => _signUp ? null : _signIn(),
                       decoration: const InputDecoration(
                         labelText: 'Password',
                         prefixIcon: Icon(Icons.lock_outline),
                         border: OutlineInputBorder(),
                       ),
                     ),
+                    if (_signUp) ...[
+                      const SizedBox(height: 14),
+                      TextField(
+                        controller: _confirm,
+                        obscureText: true,
+                        onSubmitted: (_) => _createAccount(),
+                        decoration: const InputDecoration(
+                          labelText: 'Confirm password',
+                          prefixIcon: Icon(Icons.lock_outline),
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                    ],
+                    if (_info != null) ...[
+                      const SizedBox(height: 14),
+                      Text(
+                        _info!,
+                        style: const TextStyle(color: Colors.green),
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
                     if (_error != null) ...[
                       const SizedBox(height: 14),
                       Text(
@@ -110,18 +217,31 @@ class _SignInScreenState extends State<SignInScreen> {
                     ],
                     const SizedBox(height: 20),
                     FilledButton.icon(
-                      onPressed: _loading ? null : _signIn,
+                      onPressed: _loading ? null : _submit,
                       icon: _loading
                           ? const SizedBox(
                               width: 18,
                               height: 18,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
-                          : const Icon(Icons.login),
-                      label: Text(_loading ? 'Signing in…' : 'Sign in'),
+                          : Icon(_signUp ? Icons.person_add_alt : Icons.login),
+                      label: Text(
+                        _loading
+                            ? 'Please wait…'
+                            : (_signUp ? 'Create account' : 'Sign in'),
+                      ),
                       style: FilledButton.styleFrom(
                         backgroundColor: blue,
                         padding: const EdgeInsets.symmetric(vertical: 15),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextButton(
+                      onPressed: _loading ? null : _switchMode,
+                      child: Text(
+                        _signUp
+                            ? 'Already have an account? Sign in'
+                            : 'New here? Create an account',
                       ),
                     ),
                   ],
@@ -136,8 +256,10 @@ class _SignInScreenState extends State<SignInScreen> {
 
   @override
   void dispose() {
+    _name.dispose();
     _email.dispose();
     _password.dispose();
+    _confirm.dispose();
     super.dispose();
   }
 }

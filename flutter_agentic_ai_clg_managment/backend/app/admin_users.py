@@ -4,7 +4,8 @@
   get_user      -> current details of an account (to fill the update form)
   update_user   -> edit name, role, department, semester, roll number, employee ID, email
   set_password  -> reset someone's password
-  set_active    -> deactivate / reactivate an account
+  set_active    -> deactivate / reactivate an account (also approves a new sign-up)
+  list_pending  -> accounts that are not active yet (new sign-ups waiting for approval)
 
 Pattern adapted from finalproject (UniSmart)'s admin_create_user function.
 Uses the server's own access (service_client), because creating logins is
@@ -67,6 +68,9 @@ def create_user(body: dict) -> dict:
         created = svc.auth.admin.create_user({
             "email": email, "password": password, "email_confirm": True,
             "user_metadata": {"full_name": full_name},
+            # Marks a Dean-made account so the database starts it active.
+            # Public sign-ups don't have this and wait for approval.
+            "app_metadata": {"created_by": "dean"},
         })
     except Exception as e:  # noqa: BLE001
         msg = str(e)
@@ -76,7 +80,7 @@ def create_user(body: dict) -> dict:
     # The signup trigger made a 'student' profile; now set the real details.
     try:
         svc.table("profiles").update({
-            "full_name": full_name, "role": role, "department_id": department_id,
+            "full_name": full_name, "role": role, "department_id": department_id, "is_active": True,
             "semester": body.get("semester") if isinstance(body.get("semester"), int) else None,
             "roll_number": (_text(body.get("roll_number"), 40) or None) if role == "student" else None,
             "employee_id": (_text(body.get("employee_id"), 40) or None) if role != "student" else None,
@@ -211,6 +215,14 @@ def update_user(caller: Caller, body: dict) -> dict:
     return {"success": True, "email": changes.get("email", email), "role": role}
 
 
+def list_pending() -> dict:
+    """Accounts that can't use the app yet: new sign-ups waiting for approval (and deactivated ones)."""
+    rows = (service_client().table("profiles")
+            .select("full_name, email, role, created_at")
+            .eq("is_active", False).order("created_at", desc=True).limit(100).execute().data)
+    return {"success": True, "users": rows}
+
+
 def handle(caller: Caller, body: dict) -> dict:
     """Entry point for POST /admin/users."""
     if caller.role != "admin":
@@ -226,4 +238,6 @@ def handle(caller: Caller, body: dict) -> dict:
         return set_password(body)
     if action == "set_active":
         return set_active(caller, body)
-    raise ApiError(400, "action must be create_user, get_user, update_user, set_password or set_active")
+    if action == "list_pending":
+        return list_pending()
+    raise ApiError(400, "action must be create_user, get_user, update_user, set_password, set_active or list_pending")

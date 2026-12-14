@@ -191,16 +191,46 @@ class _ProfileGateState extends State<_ProfileGate> {
       }
       final profile = snapshot.data!;
       if (profile['is_active'] != true) {
+        // New sign-ups start inactive until the Dean approves them.
         return Scaffold(
           body: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  'This account is not active. Contact the Dean’s office.',
-                ),
-                TextButton(onPressed: _signOut, child: const Text('Sign out')),
-              ],
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.hourglass_top, size: 50, color: blue),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Waiting for approval',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: navy,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Hi ${profile['full_name'] ?? ''}, your account is not active yet. '
+                    'The Dean’s office will approve it soon. Please try again later.',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 14),
+                  FilledButton(
+                    onPressed: () => setState(() {
+                      _profile = UniSphereService(
+                        Supabase.instance.client,
+                        _backendUrl,
+                      ).loadProfile();
+                    }),
+                    child: const Text('Check again'),
+                  ),
+                  TextButton(
+                    onPressed: _signOut,
+                    child: const Text('Sign out'),
+                  ),
+                ],
+              ),
             ),
           ),
         );

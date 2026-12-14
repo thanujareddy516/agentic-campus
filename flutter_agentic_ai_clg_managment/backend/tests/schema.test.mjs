@@ -41,8 +41,11 @@ before(async () => {
   await db.exec(`
     create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
     create schema auth; create schema extensions;
+    -- Test users stand in for accounts the Dean made (app_metadata.created_by = 'dean').
+    -- The sign-up test at the end inserts a public sign-up instead.
     create table auth.users (id uuid primary key default gen_random_uuid(), email text unique,
-                             raw_user_meta_data jsonb default '{}'::jsonb);
+                             raw_user_meta_data jsonb default '{}'::jsonb,
+                             raw_app_meta_data jsonb default '{"created_by": "dean"}'::jsonb);
     create function auth.uid() returns uuid language sql stable as
       $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
     create publication supabase_realtime;
@@ -266,4 +269,34 @@ test("automatic enrolment follows the department; courses the Dean chose are kep
 
   // Existing students' chosen courses (from the seed) are never touched by this rule.
   assert.equal(await codes(ids.student1), "CS301*,CS302*");
+});
+
+// ---------------------------------------------------------------- public sign-up
+test("public sign-ups wait for the Dean's approval", async () => {
+  // A stranger signs up with the public key (no created_by = 'dean').
+  const id = (await db.query(
+    `insert into auth.users (email, raw_user_meta_data, raw_app_meta_data)
+     values ('signup@unisphere.test', '{"full_name": "New Person"}', '{"provider": "email"}') returning id`)).rows[0].id;
+  ids.signup = id;
+  const p = (await db.query(`select role, is_active, full_name from profiles where id = $1`, [id])).rows[0];
+  assert.deepEqual(p, { role: "student", is_active: false, full_name: "New Person" }, "starts as an inactive student");
+  const enrolled = async () =>
+    (await db.query(`select count(*)::int n from student_enrollments where student_id = $1`, [id])).rows[0].n;
+  assert.equal(await enrolled(), 0, "not enrolled before approval");
+
+  // Before approval: sees only their own profile, no campus data.
+  assert.equal(await one("signup", `select count(*)::int from profiles`), 1, "only their own profile");
+  for (const t of ["courses", "timetable_entries", "departments", "classrooms", "announcements"])
+    assert.equal(await one("signup", `select count(*)::int from ${t}`), 0, `no ${t} before approval`);
+
+  // Cannot approve themselves or change their role.
+  assert.ok((await as("signup", `update profiles set is_active = true where id = $1`, [id])).error, "cannot self-approve");
+  assert.ok((await as("signup", `update profiles set role = 'admin' where id = $1`, [id])).error, "cannot self-promote");
+
+  // The Dean (server) approves -> active, enrolled, and can see campus data.
+  await as("service_role", `update profiles set is_active = true where id = $1`, [id]);
+  assert.ok((await enrolled()) > 0, "enrolled automatically once approved");
+  assert.ok((await one("signup", `select count(*)::int from courses`)) > 0, "sees courses once approved");
+  assert.ok((await one("signup", `select count(*)::int from profiles where role = 'teacher'`)) > 0,
+    "sees teachers once approved");
 });

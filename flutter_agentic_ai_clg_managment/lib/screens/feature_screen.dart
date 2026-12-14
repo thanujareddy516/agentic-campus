@@ -1590,6 +1590,111 @@ class _AccountManagementState extends State<_AccountManagement> {
   bool _busy = false;
   String? _message;
   bool _success = false;
+  // New sign-ups waiting for the Dean's approval (inactive accounts).
+  List<Map<String, dynamic>> _pending = [];
+  String? _approving;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPending();
+  }
+
+  Future<void> _loadPending() async {
+    try {
+      final result = await widget.service.manageUser({
+        'action': 'list_pending',
+      });
+      final users = (result['users'] as List? ?? [])
+          .map((row) => Map<String, dynamic>.from(row as Map))
+          .toList();
+      if (mounted) setState(() => _pending = users);
+    } catch (_) {
+      // The list is a convenience; the form below still works without it.
+    }
+  }
+
+  Future<void> _approve(String email) async {
+    setState(() => _approving = email);
+    try {
+      await widget.service.manageUser({
+        'action': 'set_active',
+        'email': email,
+        'active': true,
+      });
+      if (!mounted) return;
+      setState(() {
+        _success = true;
+        _message = '$email approved. They can now use UniSphere.';
+      });
+      await _loadPending();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _success = false;
+        _message = _messageFor(error);
+      });
+    } finally {
+      if (mounted) setState(() => _approving = null);
+    }
+  }
+
+  Widget _pendingCard() => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.how_to_reg_outlined, color: blue),
+              const SizedBox(width: 8),
+              Text(
+                'Waiting for approval (${_pending.length})',
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: navy,
+                ),
+              ),
+              const Spacer(),
+              IconButton(
+                tooltip: 'Refresh',
+                onPressed: _loadPending,
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
+          ),
+          const Text(
+            'People who signed up themselves, plus deactivated accounts. '
+            'Approve to let them use UniSphere as a student; use Update account to change the role.',
+            style: TextStyle(color: Colors.blueGrey, fontSize: 13),
+          ),
+          if (_pending.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(top: 10),
+              child: Text('No one is waiting.'),
+            ),
+          for (final user in _pending)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const CircleAvatar(child: Icon(Icons.person_outline)),
+              title: Text(user['full_name']?.toString() ?? ''),
+              subtitle: Text(
+                '${user['email'] ?? ''} · ${user['role'] ?? 'student'}',
+              ),
+              trailing: FilledButton(
+                onPressed: _approving == null
+                    ? () => _approve(user['email'].toString())
+                    : null,
+                child: Text(
+                  _approving == user['email'] ? 'Approving…' : 'Approve',
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
 
   Future<void> _submit() async {
     final email = _email.text.trim();
@@ -1669,6 +1774,7 @@ class _AccountManagementState extends State<_AccountManagement> {
             : _action == 'update_user'
             ? 'Account updated.'
             : 'Account request completed.';
+        if (_action == 'set_active') _loadPending();
         if (_action == 'update_user' && _newEmail.text.trim().isNotEmpty) {
           _email.text = _newEmail.text.trim();
           _newEmail.clear();
@@ -1742,6 +1848,8 @@ class _AccountManagementState extends State<_AccountManagement> {
         'These actions use POST /admin/users. The backend permits them only for the admin role.',
         style: TextStyle(color: Colors.blueGrey),
       ),
+      const SizedBox(height: 14),
+      _pendingCard(),
       const SizedBox(height: 18),
       DropdownButtonFormField<String>(
         initialValue: _action,

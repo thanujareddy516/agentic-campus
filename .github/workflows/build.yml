@@ -22,6 +22,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          # Keep Gradle downloads between builds (fewer requests to Maven Central).
+          cache: gradle
+          cache-dependency-path: |
+            flutter_agentic_ai_clg_managment/android/*.gradle*
+            flutter_agentic_ai_clg_managment/android/app/*.gradle*
+            flutter_agentic_ai_clg_managment/android/gradle/wrapper/gradle-wrapper.properties
 
       - uses: subosito/flutter-action@v2
         with:
@@ -29,6 +35,23 @@ jobs:
           cache: true
 
       - run: flutter pub get
+
+      # Maven Central often answers GitHub's shared machines with
+      # "429 Too Many Requests". Google's copy of Maven Central has the same
+      # files; Gradle checks it first (for every build, including Flutter's own).
+      - name: Use Google's Maven Central mirror
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/maven-mirror.gradle <<'EOF'
+          def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          beforeSettings { settings ->
+              settings.pluginManagement.repositories { maven { url = uri(mirror) } }
+          }
+          allprojects {
+              buildscript.repositories { maven { url = uri(mirror) } }
+              repositories { maven { url = uri(mirror) } }
+          }
+          EOF
 
       - name: Build APK with public connection settings
         env:

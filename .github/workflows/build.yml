@@ -32,6 +32,8 @@ jobs:
 
       - name: Build APK with public connection settings
         env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
           BACKEND_URL: ${{ vars.BACKEND_URL }}
@@ -48,6 +50,13 @@ jobs:
               exit 1
               ;;
           esac
+          # Same signing key every time, so each APK installs as an update.
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/unisphere.p12"
+            export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/unisphere.p12"
+          else
+            echo "::warning::No signing key secrets: APK signed with a temporary key and won't update over older installs."
+          fi
           # The run number is the app's build number: each APK is newer than the last,
           # and the app compares it with the latest Release to offer an update.
           flutter build apk --release \

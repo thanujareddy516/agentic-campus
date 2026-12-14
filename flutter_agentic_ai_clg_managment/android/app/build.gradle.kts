@@ -29,11 +29,29 @@ android {
         versionName = flutter.versionName
     }
 
+    // One fixed signing key for every GitHub build, so a new APK installs as an
+    // update over the old one. GitHub Actions (build.yml) writes the key file from
+    // the ANDROID_KEYSTORE_BASE64 secret and passes its password. Without them
+    // (e.g. a local `flutter run --release`), the debug key is used.
+    val releaseKeystore = System.getenv("ANDROID_KEYSTORE_PATH")
+    val releasePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+    val hasReleaseKey = !releaseKeystore.isNullOrBlank() && !releasePassword.isNullOrBlank()
+
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("release") {
+                storeFile = file(releaseKeystore!!)
+                storeType = "pkcs12"
+                storePassword = releasePassword
+                keyAlias = "unisphere"
+                keyPassword = releasePassword
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (hasReleaseKey) "release" else "debug")
         }
     }
 }

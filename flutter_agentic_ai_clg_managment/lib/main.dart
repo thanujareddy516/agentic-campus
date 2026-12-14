@@ -306,7 +306,8 @@ class _UniSphereHomeState extends State<UniSphereHome> {
       if (role == 'teacher') 'My Students',
       'Timetable',
       if (role == 'teacher' || role == 'admin') 'Manage Timetable',
-      if (role != 'teacher') 'Attendance',
+      if (role == 'student' || role == 'teacher' || role == 'admin')
+        'Attendance',
       'Announcements',
       if ((role == 'teacher' || role == 'admin') &&
           widget.service.client != null)
@@ -330,6 +331,7 @@ class _UniSphereHomeState extends State<UniSphereHome> {
     if (page == 'Timetable') return 'My Timetable';
     if (page == 'Manage Timetable' && role == 'teacher')
       return 'Create Timetable';
+    if (page == 'Attendance' && role == 'teacher') return 'Record Attendance';
     if (page == 'Attendance' && role == 'admin') return 'Student Attendance';
     if (page == 'Leave' && role != 'student') return 'Review Leave';
     if (page == 'Leave') return 'My Leave Requests';

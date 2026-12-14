@@ -46,7 +46,10 @@ jobs:
           def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
           // Plugins (incl. Flutter's own Gradle tools): mirror is checked first.
           beforeSettings { settings ->
-              settings.pluginManagement.repositories { maven { url = uri(mirror) } }
+              settings.pluginManagement.repositories {
+                  maven { url = uri(mirror) }
+                  gradlePluginPortal() // keep the normal plugin source too
+              }
           }
           // Libraries: builds that only allow repositories from their settings file
           // (like Flutter's tools) get it there; normal projects get it directly.

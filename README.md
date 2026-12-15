@@ -1,6 +1,6 @@
 # Univerze: a campus app with an AI agent
 
-Univerze (earlier called UniSphere) is a university app for **students, teachers and the Dean**.
+Univerze  is a university app for **students, teachers and the Dean**.
 Its main screen is an **AI assistant that doesn't just answer questions; it does things**. You
 can ask it to apply for leave, create a course, add a student, post an announcement or open a
 screen, and every change waits for you to press **Confirm**.

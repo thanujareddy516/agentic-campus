@@ -19,7 +19,7 @@ from .actions import ActionProblem
 from .app_controls import APP_TOOLS
 from .database import ApiError, Caller, service_client
 from .documents import documents_for_prompt
-from .guardrails import ALL_KINDS, blocked_reply
+from .guardrails import ALL_KINDS, blocked_reply, greeting_reply
 from .helpers import is_uuid
 from .model import ModelServiceError, call_model
 from .prompt import system_prompt
@@ -43,7 +43,10 @@ NO_LOOKUP_SPEC = {
             "Call this only when no campus data lookup and no app control is needed, and say what KIND of message "
             "it is. Use kind 'off_topic' for anything not about Univerze or university studies (movies, music, "
             "sports, celebrities, games, news, politics, shopping, travel, food, dating, jokes, stories, chit-chat), "
-            "and 'harmful_request' for harmful requests. Use 'study_help' for ANY question from a school or "
+            "and 'harmful_request' for harmful requests. Use 'wellbeing_support' when the user is stressed, sad, "
+            "anxious, lonely or upset, or mentions self-harm (never 'off_topic' or 'harmful_request' for these). "
+            "'greeting_or_thanks' is ONLY for a bare greeting, thanks or bye: a message that asks for anything "
+            "(a joke, story, plan, opinion) is never a greeting. Use 'study_help' for ANY question from a school or "
             "university subject, however short: a calculation ('15% of 240'), a formula, a definition, code, science. "
             "Never use it to go to a "
             "screen, upload or open a file (use open_screen / the upload and open tools), or for questions about "
@@ -187,12 +190,16 @@ def chat(caller: Caller, message, conversation_id) -> dict:
 
             if name == NO_LOOKUP:
                 # GUARDRAIL: off-topic or harmful -> our fixed reply; the AI writes nothing.
+                # Greetings/thanks also get a fixed reply, so nothing else can slip in.
                 kind = args.get("kind")
-                refusal = blocked_reply(kind, caller.role)
-                if refusal:
-                    save_message(caller, conversation_id, "assistant", refusal,
-                                 {"tools_used": tools_used, "guardrail": kind})
-                    return {"conversation_id": conversation_id, "reply": refusal, "tools_used": tools_used,
+                fixed = blocked_reply(kind, caller.role)
+                meta = {"tools_used": tools_used, "guardrail": kind}
+                if not fixed and kind == "greeting_or_thanks" and not tools_used:
+                    fixed = greeting_reply(text, caller.role, caller.profile.get("full_name"))
+                    meta = {"tools_used": tools_used}
+                if fixed:
+                    save_message(caller, conversation_id, "assistant", fixed, meta)
+                    return {"conversation_id": conversation_id, "reply": fixed, "tools_used": tools_used,
                             "pending_action": None, "app_action": None}
                 result = {"ok": True, "note": "Answer now without campus data. Do not claim that an upload, submission, "
                           "or other action has been done. Do not state facts about the user's classes, dates, rooms, "

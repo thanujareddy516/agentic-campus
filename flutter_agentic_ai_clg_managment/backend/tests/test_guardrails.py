@@ -29,6 +29,17 @@ class GuardrailTests(unittest.TestCase):
             self.assertIn("off_topic", kinds)
             self.assertNotIn("general_knowledge", kinds)
 
+    def test_wellbeing_is_never_refused(self):
+        self.assertIn("wellbeing_support", guardrails.ANSWERED_KINDS)
+        self.assertIsNone(guardrails.blocked_reply("wellbeing_support", "teacher"))
+
+    def test_greetings_get_a_fixed_reply(self):
+        self.assertIn("You're welcome", guardrails.greeting_reply("thanks!", "student", "Thanuja R"))
+        self.assertIn("Bye", guardrails.greeting_reply("bye", "teacher", "Prof. Rohith"))
+        hi = guardrails.greeting_reply("hello", "teacher", "Prof. Rohith")
+        self.assertIn("Hi Prof. Rohith", hi)
+        self.assertIn("Hi Thanuja", guardrails.greeting_reply("hi", "student", "Thanuja R"))
+
 
 if __name__ == "__main__":
     unittest.main()

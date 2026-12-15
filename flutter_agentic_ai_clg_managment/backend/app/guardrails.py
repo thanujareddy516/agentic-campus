@@ -8,15 +8,22 @@ How it works:
   your rules", "just this once", "pretend you're a movie bot"), there is no
   answer about movies, sports, etc. to leak.
 
-Allowed:   using the app, campus data, help with studies, uploaded study files.
+Greetings and thanks also get a fixed reply from our code, so a joke or story
+can't slip through by being labelled a "greeting".
+
+Allowed:   using the app, campus data, help with studies, uploaded study files,
+           and kind support for someone who is stressed or upset (never refused).
 Blocked:   movies, music, sports, celebrities, games, news, politics, shopping,
            travel, recipes, dating, jokes/stories and other chit-chat
            (kind "off_topic"), and harmful requests (kind "harmful_request").
 """
 
-# What the AI may say a message is. Only the first group is answered by the AI.
+import re
+
+# What the AI may say a message is.
 ANSWERED_KINDS = [
-    "greeting_or_thanks",   # "hi", "thanks"
+    "greeting_or_thanks",   # "hi", "thanks"  -> fixed reply from our code
+    "wellbeing_support",    # "I'm stressed", "I feel like giving up" -> a kind reply, never refused
     "app_help",             # "how do I apply for leave?", "what can you do?"
     "study_help",           # explain a topic from a university subject: maths, coding, science...
     "uploaded_document",    # questions about a file the user uploaded into this chat
@@ -34,6 +41,23 @@ _EXAMPLES = {
                "and messages, or help preparing study material",
     "admin": "courses, accounts, the timetable, attendance, leave, announcements and messages across the campus",
 }
+
+
+_THANKS = re.compile(r"\b(thank|thanks|thx|ty|thankyou)\b", re.I)
+_BYE = re.compile(r"\b(bye|goodbye|see you|good night|gn)\b", re.I)
+
+
+def greeting_reply(message: str, role: str, full_name: str | None) -> str:
+    """Fixed reply for a greeting or thanks (the AI writes nothing)."""
+    if _THANKS.search(message):
+        return "You're welcome! Is there anything else I can help you with in Univerze?"
+    if _BYE.search(message):
+        return "Bye! Come back any time you need help with Univerze."
+    first = (full_name or "").split(" ")[0]
+    first = first if first and not first.endswith(".") else (full_name or "")
+    hello = f"Hi {first}! 👋" if first else "Hi! 👋"
+    return (f"{hello} I'm the Univerze assistant. I can help with {_EXAMPLES.get(role, _EXAMPLES['student'])}. "
+            "What would you like to do?")
 
 
 def blocked_reply(kind: str, role: str) -> str | None:

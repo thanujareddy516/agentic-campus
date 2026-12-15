@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../services/unisphere_service.dart';
@@ -86,8 +86,9 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
     } on PlatformException catch (e) {
       if (mounted) setState(() => _status = e.message ?? 'Bluetooth failed.');
     } on MissingPluginException {
-      if (mounted)
+      if (mounted) {
         setState(() => _status = 'Bluetooth setup is not added yet.');
+      }
     }
   }
 
@@ -193,8 +194,9 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
               return Text('Could not load your attendance: ${snapshot.error}');
             }
             final rows = snapshot.data ?? [];
-            if (rows.isEmpty)
+            if (rows.isEmpty) {
               return const Text('No attendance has been recorded yet.');
+            }
             return Column(
               children: [for (final row in rows) _attendanceRow(row)],
             );

@@ -1,6 +1,5 @@
 import 'package:file_picker/file_picker.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -1248,10 +1247,11 @@ class _DataScreenState extends State<_DataScreen> {
         );
         _reload();
       } catch (error) {
-        if (mounted)
+        if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('Could not update announcement: $error')),
           );
+        }
       }
     }
     title.dispose();
@@ -1281,10 +1281,11 @@ class _DataScreenState extends State<_DataScreen> {
       await widget.service.deleteAnnouncement(row['id'].toString());
       _reload();
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Could not delete announcement: $error')),
         );
+      }
     }
   }
 

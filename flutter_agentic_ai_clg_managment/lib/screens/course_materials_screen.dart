@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../services/unisphere_service.dart';
@@ -196,15 +196,17 @@ class _CourseMaterialsScreenState extends State<CourseMaterialsScreen> {
           FutureBuilder<List<Map<String, dynamic>>>(
             future: _courses,
             builder: (context, snapshot) {
-              if (snapshot.hasError)
+              if (snapshot.hasError) {
                 return Text('Could not load courses: ${snapshot.error}');
+              }
               if (!snapshot.hasData) return const LinearProgressIndicator();
               final courses = snapshot.data!;
-              if (courses.isEmpty)
+              if (courses.isEmpty) {
                 return const Text('No courses are assigned to this account.');
+              }
               _courseId ??= courses.first['id'].toString();
               return DropdownButtonFormField<String>(
-                value: _courseId,
+                initialValue: _courseId,
                 decoration: const InputDecoration(labelText: 'Course'),
                 items: [
                   for (final course in courses)

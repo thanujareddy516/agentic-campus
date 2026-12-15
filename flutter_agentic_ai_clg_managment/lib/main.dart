@@ -1,5 +1,4 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -329,8 +328,9 @@ class _UniSphereHomeState extends State<UniSphereHome> {
     if (page == 'Timetable' && role == 'teacher') return 'Teaching Timetable';
     if (page == 'Timetable' && role == 'admin') return 'Campus Timetable';
     if (page == 'Timetable') return 'My Timetable';
-    if (page == 'Manage Timetable' && role == 'teacher')
+    if (page == 'Manage Timetable' && role == 'teacher') {
       return 'Create Timetable';
+    }
     if (page == 'Attendance' && role == 'teacher') return 'Record Attendance';
     if (page == 'Attendance' && role == 'admin') return 'Student Attendance';
     if (page == 'Leave' && role != 'student') return 'Review Leave';

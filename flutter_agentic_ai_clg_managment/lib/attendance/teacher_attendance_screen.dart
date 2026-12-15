@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../services/unisphere_service.dart';
@@ -64,7 +64,7 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
           setState(() {
             _seen.add(roll);
             _pending.add(roll);
-            _status = 'Check-in received for ${roll}. Waiting for nearby time.';
+            _status = 'Check-in received for $roll. Waiting for nearby time.';
           });
           unawaited(_maybeConfirm(roll));
         }
@@ -78,14 +78,16 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
         !_scanning ||
         !_pending.contains(roll) ||
         _confirmed.contains(roll) ||
-        _saving.contains(roll))
+        _saving.contains(roll)) {
       return;
+    }
     if (!_presence.qualified(
       roll,
       _clock.elapsed,
       Duration(minutes: _minimumMinutes),
-    ))
+    )) {
       return;
+    }
 
     _saving.add(roll);
     try {
@@ -98,14 +100,14 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
           _confirmed.add(roll);
           _pending.remove(roll);
           _status =
-              'Attendance saved for ${roll} after ${_minimumMinutes} minutes nearby.';
+              'Attendance saved for $roll after $_minimumMinutes minutes nearby.';
         });
       }
     } catch (error) {
       if (mounted && _sessionId == sessionId) {
         setState(() {
           _pending.remove(roll);
-          _status = 'Could not save attendance for ${roll}: ${error}';
+          _status = 'Could not save attendance for $roll: $error';
         });
       }
     } finally {
@@ -151,22 +153,27 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
         });
       }
     } on PlatformException catch (e) {
-      if (_sessionId != null)
+      if (_sessionId != null) {
         await widget.service.closeAttendanceSession(_sessionId!);
+      }
       _sessionId = null;
       if (mounted) setState(() => _status = e.message ?? 'Bluetooth failed.');
     } on MissingPluginException {
-      if (_sessionId != null)
+      if (_sessionId != null) {
         await widget.service.closeAttendanceSession(_sessionId!);
+      }
       _sessionId = null;
-      if (mounted)
+      if (mounted) {
         setState(() => _status = 'Bluetooth setup is not added yet.');
+      }
     } catch (error) {
-      if (_sessionId != null)
+      if (_sessionId != null) {
         await widget.service.closeAttendanceSession(_sessionId!);
+      }
       _sessionId = null;
-      if (mounted)
+      if (mounted) {
         setState(() => _status = 'Could not start attendance: $error');
+      }
     }
   }
 
@@ -190,10 +197,11 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
         await widget.service.closeAttendanceSession(sessionId);
       } catch (error) {
         closeError = true;
-        if (mounted)
+        if (mounted) {
           setState(
             () => _status = 'Attendance session could not close: $error',
           );
+        }
       }
     }
     if (mounted && !closeError && !stopError) {
@@ -212,7 +220,7 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
     final prefix = _pending.contains(roll)
         ? 'Check-in received'
         : 'Signal detected';
-    return '${prefix} | ${time} remaining';
+    return '$prefix | $time remaining';
   }
 
   @override
@@ -242,7 +250,7 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
           padding: const EdgeInsets.all(16),
           children: [
             DropdownButtonFormField<String>(
-              value: _courseId,
+              initialValue: _courseId,
               decoration: const InputDecoration(labelText: 'Course'),
               items: [
                 for (final course in courses)
@@ -265,14 +273,15 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
                 for (final minutes in const [1, 3, 5, 10])
                   DropdownMenuItem(
                     value: minutes,
-                    child: Text('${minutes} minute${minutes == 1 ? '' : 's'}'),
+                    child: Text('$minutes minute${minutes == 1 ? '' : 's'}'),
                   ),
               ],
               onChanged: _scanning
                   ? null
                   : (minutes) {
-                      if (minutes != null)
+                      if (minutes != null) {
                         setState(() => _minimumMinutes = minutes);
+                      }
                     },
             ),
             const SizedBox(height: 16),

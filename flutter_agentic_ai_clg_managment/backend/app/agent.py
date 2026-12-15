@@ -40,7 +40,7 @@ NO_LOOKUP_SPEC = {
         "name": NO_LOOKUP,
         "description": (
             "Call this only when no campus data lookup and no app control is needed: greetings, thanks, general "
-            "study explanations, questions about a user's uploaded chat document, requests UniSphere cannot "
+            "study explanations, questions about a user's uploaded chat document, requests Univerze cannot "
             "perform, harmful requests to refuse, or when asking for missing details. Never use it to go to a "
             "screen, upload or open a file (use open_screen / the upload and open tools), or for questions about "
             "the user's classes, timetable, courses, assignments, attendance, announcements, leave, messages or people."

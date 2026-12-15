@@ -5,12 +5,19 @@ import 'package:flutter/services.dart';
 
 import '../services/unisphere_service.dart';
 import 'attendance_presence_tracker.dart';
+import '../widgets/attendance_signal.dart';
+import '../widgets/motion.dart';
 import 'roll_beacon.dart';
 
 class TeacherAttendanceScreen extends StatefulWidget {
-  const TeacherAttendanceScreen({required this.service, super.key});
+  const TeacherAttendanceScreen({
+    required this.service,
+    this.actionTourKey,
+    super.key,
+  });
 
   final UniSphereService service;
+  final GlobalKey? actionTourKey;
 
   @override
   State<TeacherAttendanceScreen> createState() =>
@@ -285,6 +292,40 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
                     },
             ),
             const SizedBox(height: 16),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                child: Row(
+                  children: [
+                    AttendanceSignal(
+                      active: _scanning,
+                      confirmed: _confirmed.isNotEmpty,
+                      size: 72,
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 240),
+                        child: Text(
+                          _confirmed.isNotEmpty
+                              ? 'Bluetooth check-ins confirmed'
+                              : _scanning
+                              ? 'Scanning for student beacons'
+                              : 'Ready to scan for student beacons',
+                          key: ValueKey((_scanning, _confirmed.isNotEmpty)),
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
             if (_scanning)
               OutlinedButton(
                 onPressed: _stop,
@@ -292,6 +333,7 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
               )
             else
               FilledButton(
+                key: widget.actionTourKey,
                 onPressed: _courseId == null ? null : _start,
                 child: const Text('Record attendance'),
               ),
@@ -301,8 +343,9 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
             ),
             Text(_status),
             const Divider(),
-            for (final roll in rolls)
-              ListTile(
+            ...staggeredWidgets(
+              rolls,
+              (roll) => ListTile(
                 leading: Icon(
                   _confirmed.contains(roll)
                       ? Icons.verified
@@ -314,6 +357,7 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
                 title: Text(roll),
                 subtitle: Text(_presenceStatus(roll)),
               ),
+            ),
           ],
         );
       },

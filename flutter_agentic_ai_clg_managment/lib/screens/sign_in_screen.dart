@@ -1,8 +1,12 @@
+// ignore: deprecated_member_use
 import 'package:material_ui/material_ui.dart';
+
+import '../widgets/univerze_brand.dart';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-const navy = Color(0xFF172554);
-const blue = Color(0xFF356AE6);
+const navy = Color(0xFF171725);
+const blue = Color(0xFF6C5CE7);
 
 class SignInScreen extends StatefulWidget {
   const SignInScreen({super.key});
@@ -11,15 +15,26 @@ class SignInScreen extends StatefulWidget {
   State<SignInScreen> createState() => _SignInScreenState();
 }
 
-class _SignInScreenState extends State<SignInScreen> {
+class _SignInScreenState extends State<SignInScreen>
+    with SingleTickerProviderStateMixin {
   final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _confirm = TextEditingController();
+  late final AnimationController _motion;
   bool _loading = false;
   bool _signUp = false; // false = Sign in, true = Create account
   String? _error;
   String? _info;
+
+  @override
+  void initState() {
+    super.initState();
+    _motion = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2200),
+    )..repeat(reverse: true);
+  }
 
   void _switchMode() => setState(() {
     _signUp = !_signUp;
@@ -106,7 +121,7 @@ class _SignInScreenState extends State<SignInScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -114,7 +129,7 @@ class _SignInScreenState extends State<SignInScreen> {
             constraints: const BoxConstraints(maxWidth: 420),
             child: Card(
               elevation: 1,
-              color: Colors.white,
+              color: Theme.of(context).colorScheme.surface,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(22),
               ),
@@ -123,39 +138,80 @@ class _SignInScreenState extends State<SignInScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Icon(Icons.school, color: blue, size: 52),
+                    AnimatedBuilder(
+                      animation: _motion,
+                      builder: (context, child) {
+                        final phase = Curves.easeInOut.transform(_motion.value);
+                        return SizedBox(
+                          width: 76,
+                          height: 76,
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              Container(
+                                width: 54 + phase * 8,
+                                height: 54 + phase * 8,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Theme.of(context).colorScheme.primary
+                                        .withValues(alpha: .14 + phase * .12),
+                                  ),
+                                ),
+                              ),
+                              Transform.translate(
+                                offset: Offset(0, -2 * phase),
+                                child: child,
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                      child: const UniverzeLogoMark(size: 62),
+                    ),
                     const SizedBox(height: 12),
                     Text(
-                      _signUp ? 'Create your account' : 'Welcome to UniSphere',
+                      _signUp ? 'Create your account' : 'Welcome to Univerze',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontSize: 25,
+                        fontSize: 28,
                         fontWeight: FontWeight.bold,
-                        color: navy,
+                        color: Theme.of(context).colorScheme.onSurface,
                       ),
                     ),
                     const SizedBox(height: 8),
                     Text(
                       _signUp
-                          ? 'The Dean will approve your account before you can use UniSphere'
+                          ? 'The Dean will approve your account before you can use Univerze'
                           : 'Sign in with your university account',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.blueGrey),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                     ),
                     const SizedBox(height: 26),
-                    if (_signUp) ...[
-                      TextField(
-                        controller: _name,
-                        textCapitalization: TextCapitalization.words,
-                        autofillHints: const [AutofillHints.name],
-                        decoration: const InputDecoration(
-                          labelText: 'Full name',
-                          prefixIcon: Icon(Icons.person_outline),
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                    ],
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 260),
+                      curve: Curves.easeInOutCubic,
+                      alignment: Alignment.topCenter,
+                      child: _signUp
+                          ? Column(
+                              children: [
+                                TextField(
+                                  controller: _name,
+                                  textCapitalization: TextCapitalization.words,
+                                  autofillHints: const [AutofillHints.name],
+                                  decoration: const InputDecoration(
+                                    labelText: 'Full name',
+                                    prefixIcon: Icon(Icons.person_outline),
+                                    border: OutlineInputBorder(),
+                                  ),
+                                ),
+                                const SizedBox(height: 14),
+                              ],
+                            )
+                          : const SizedBox.shrink(),
+                    ),
                     TextField(
                       controller: _email,
                       keyboardType: TextInputType.emailAddress,
@@ -185,19 +241,28 @@ class _SignInScreenState extends State<SignInScreen> {
                         border: OutlineInputBorder(),
                       ),
                     ),
-                    if (_signUp) ...[
-                      const SizedBox(height: 14),
-                      TextField(
-                        controller: _confirm,
-                        obscureText: true,
-                        onSubmitted: (_) => _createAccount(),
-                        decoration: const InputDecoration(
-                          labelText: 'Confirm password',
-                          prefixIcon: Icon(Icons.lock_outline),
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                    ],
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 260),
+                      curve: Curves.easeInOutCubic,
+                      alignment: Alignment.topCenter,
+                      child: _signUp
+                          ? Column(
+                              children: [
+                                const SizedBox(height: 14),
+                                TextField(
+                                  controller: _confirm,
+                                  obscureText: true,
+                                  onSubmitted: (_) => _createAccount(),
+                                  decoration: const InputDecoration(
+                                    labelText: 'Confirm password',
+                                    prefixIcon: Icon(Icons.lock_outline),
+                                    border: OutlineInputBorder(),
+                                  ),
+                                ),
+                              ],
+                            )
+                          : const SizedBox.shrink(),
+                    ),
                     if (_info != null) ...[
                       const SizedBox(height: 14),
                       Text(
@@ -259,6 +324,7 @@ class _SignInScreenState extends State<SignInScreen> {
     _email.dispose();
     _password.dispose();
     _confirm.dispose();
+    _motion.dispose();
     super.dispose();
   }
 }

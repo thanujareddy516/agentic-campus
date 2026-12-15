@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../services/unisphere_service.dart';
+import '../widgets/motion.dart';
 
 class TimetableEditorScreen extends StatefulWidget {
   const TimetableEditorScreen({
@@ -177,7 +178,7 @@ class _TimetableEditorScreenState extends State<TimetableEditorScreen> {
       const SizedBox(height: 12),
       const Text(
         'Current timetable',
-        style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+        style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
       ),
       FutureBuilder<List<Map<String, dynamic>>>(
         future: _entries,
@@ -195,7 +196,7 @@ class _TimetableEditorScreenState extends State<TimetableEditorScreen> {
               child: Text('No timetable entries are available.'),
             );
           }
-          return Column(children: [for (final row in rows) _entryCard(row)]);
+          return Column(children: staggeredWidgets(rows, _entryCard));
         },
       ),
     ],
@@ -211,7 +212,7 @@ class _TimetableEditorScreenState extends State<TimetableEditorScreen> {
             _editingId == null
                 ? 'Create a timetable entry'
                 : 'Edit timetable entry',
-            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            style: const TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 12),
           FutureBuilder<List<Map<String, dynamic>>>(

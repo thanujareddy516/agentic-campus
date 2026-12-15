@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../services/unisphere_service.dart';
+import '../widgets/motion.dart';
 
 class AssignmentsScreen extends StatefulWidget {
   const AssignmentsScreen({
@@ -136,12 +137,12 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
       firstDate: DateTime.now(),
       lastDate: DateTime.now().add(const Duration(days: 365)),
     );
-    if (picked == null) return;
+    if (picked == null || !mounted) return;
     final time = await showTimePicker(
       context: context,
       initialTime: TimeOfDay.fromDateTime(_dueAt),
     );
-    if (time == null) return;
+    if (time == null || !mounted) return;
     setState(() {
       _dueAt = DateTime(
         picked.year,
@@ -183,9 +184,7 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
               );
             }
             return Column(
-              children: [
-                for (final assignment in rows) _assignmentCard(assignment),
-              ],
+              children: [...staggeredWidgets(rows, _assignmentCard)],
             );
           },
         ),
@@ -202,7 +201,7 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
           children: [
             const Text(
               'Create an assignment',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 12),
             FutureBuilder<List<Map<String, dynamic>>>(
@@ -288,10 +287,15 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
           children: [
             Text(
               assignment['title']?.toString() ?? '',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 4),
-            Text(courseName, style: const TextStyle(color: Colors.blueGrey)),
+            Text(
+              courseName,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
             const SizedBox(height: 8),
             Text(assignment['description']?.toString() ?? ''),
             const SizedBox(height: 8),
@@ -389,11 +393,9 @@ class _SubmissionDialogState extends State<_SubmissionDialog> {
         'jpeg',
       ],
     );
-    // file_picker 13 returns the chosen files directly (empty list = cancelled)
-    // and reads the contents on request instead of via `withData`.
     if (result.isEmpty) return;
     final file = result.single;
-    final bytes = await file.readAsBytes();
+    final bytes = await file.xFile.readAsBytes();
     if (bytes.length > 15 * 1024 * 1024) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

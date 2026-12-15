@@ -4,7 +4,7 @@ project(flutter_agentic_ai_clg_managment LANGUAGES CXX)
 
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
-set(BINARY_NAME "flutter_agentic_ai_clg_managment")
+set(BINARY_NAME "Univerze")
 
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
 # versions of CMake.

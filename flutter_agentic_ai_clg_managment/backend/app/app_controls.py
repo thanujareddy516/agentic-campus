@@ -1,4 +1,4 @@
-"""App-control tools: the AI operates the UniSphere app for the user.
+"""App-control tools: the AI operates the Univerze app for the user.
 
 These don't change data on the server. The backend sends the app an
 "app_action" and the app does it:
@@ -106,7 +106,7 @@ def open_submission_file(caller: Caller, args: dict) -> tuple[str, dict]:
 APP_TOOLS: dict[str, AppTool] = {
     "open_screen": AppTool(
         ["student", "teacher", "admin"],
-        "Open a screen of the UniSphere app for the user (e.g. 'go to attendance', 'open my timetable', "
+        "Open a screen of the Univerze app for the user (e.g. 'go to attendance', 'open my timetable', "
         "'show messages', 'take me to coursework'). Use this whenever the user wants to GO somewhere in the app.",
         lambda role: {"type": "object", "properties": {"screen": {"type": "string", "enum": screens_for(role)}},
                       "required": ["screen"], "additionalProperties": False},

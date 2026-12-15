@@ -209,9 +209,10 @@ class UniSphereService {
     required String section,
   }) async {
     final value = section.trim();
-    await client!.from('student_enrollments').update({
-      'section': value.isEmpty ? null : value,
-    }).eq('id', enrollmentId);
+    await client!
+        .from('student_enrollments')
+        .update({'section': value.isEmpty ? null : value})
+        .eq('id', enrollmentId);
   }
 
   Future<List<Map<String, dynamic>>> loadAdminCourseSections() async {
@@ -697,6 +698,43 @@ class UniSphereService {
     return messages;
   }
 
+  Future<List<Map<String, dynamic>>> loadMessageRecipients() async {
+    if (demoMode) return [];
+    final profiles = await client!
+        .from('profiles')
+        .select('id,full_name,role')
+        .neq('id', userId)
+        .eq('is_active', true)
+        .order('full_name');
+    final recipients = <Map<String, dynamic>>[];
+    for (final profile in profiles) {
+      final recipient = Map<String, dynamic>.from(profile);
+      final allowed = await client!.rpc(
+        'can_message',
+        params: {'p_recipient': recipient['id']},
+      );
+      if (allowed == true) recipients.add(recipient);
+    }
+    return recipients;
+  }
+
+  Future<void> sendMessage({
+    required String recipientId,
+    required String body,
+  }) async {
+    if (demoMode) {
+      throw Exception('Sending messages is unavailable in demo mode.');
+    }
+    final message = body.trim();
+    if (message.isEmpty || message.length > 2000) {
+      throw Exception('Messages must contain 1 to 2000 characters.');
+    }
+    await client!.from('messages').insert({
+      'recipient_id': recipientId,
+      'body': message,
+    });
+  }
+
   Future<List<Map<String, dynamic>>> loadConversations() async {
     if (demoMode) return [];
     final rows = await client!
@@ -704,6 +742,13 @@ class UniSphereService {
         .select('id,title,updated_at')
         .order('updated_at', ascending: false);
     return rows.map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
+  Future<void> deleteConversation(String conversationId) async {
+    if (demoMode) {
+      throw Exception('Deleting chat history is unavailable in demo mode.');
+    }
+    await client!.from('chat_conversations').delete().eq('id', conversationId);
   }
 
   Future<List<Map<String, dynamic>>> loadChatMessages(
@@ -763,14 +808,17 @@ class UniSphereService {
     if (demoMode) {
       throw Exception('AI chat is disabled in demo mode.');
     }
-    final request = http.MultipartRequest(
-      'POST',
-      Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/documents'),
-    )
-      ..headers['Authorization'] = 'Bearer $accessToken'
-      ..files.add(
-        http.MultipartFile.fromBytes('file', fileBytes, filename: fileName),
-      );
+    final request =
+        http.MultipartRequest(
+            'POST',
+            Uri.parse(
+              '${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/documents',
+            ),
+          )
+          ..headers['Authorization'] = 'Bearer $accessToken'
+          ..files.add(
+            http.MultipartFile.fromBytes('file', fileBytes, filename: fileName),
+          );
     if (conversationId != null) {
       request.fields['conversation_id'] = conversationId;
     }
@@ -785,9 +833,13 @@ class UniSphereService {
     }
     final data = decoded is Map<String, dynamic>
         ? decoded
-        : <String, dynamic>{'error': 'The server returned an unexpected response.'};
+        : <String, dynamic>{
+            'error': 'The server returned an unexpected response.',
+          };
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw Exception(data['error'] ?? 'Upload failed (${response.statusCode}).');
+      throw Exception(
+        data['error'] ?? 'Upload failed (${response.statusCode}).',
+      );
     }
     return data;
   }

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../services/unisphere_service.dart';
+import '../widgets/motion.dart';
 
 class StudentAttendanceReportScreen extends StatefulWidget {
   const StudentAttendanceReportScreen({required this.service, super.key});
@@ -79,10 +80,10 @@ class _StudentAttendanceReportScreenState
             children: [
               const Text(
                 'Student attendance reports',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+                style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 10),
-              for (final row in rows) _sessionCard(row),
+              ...staggeredWidgets(rows, _sessionCard),
             ],
           );
         },
@@ -108,7 +109,10 @@ class _StudentAttendanceReportScreenState
         children: [
           if (records.isEmpty)
             const ListTile(title: Text('No enrolled students were recorded.')),
-          for (final record in records) _studentRow(session, record),
+          ...staggeredWidgets(
+            records,
+            (record) => _studentRow(session, record),
+          ),
         ],
       ),
     );

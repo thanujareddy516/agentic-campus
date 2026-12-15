@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../services/unisphere_service.dart';
+import 'bluetooth_ready.dart';
 import 'roll_beacon.dart';
 
 class StudentAttendanceScreen extends StatefulWidget {
@@ -25,6 +26,7 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
   bool _broadcasting = false;
   bool _sending = false;
   bool _requestDelivered = false;
+  bool _preparingBluetooth = false;
   String _status = '';
   late Future<List<Map<String, dynamic>>> _records;
 
@@ -44,8 +46,7 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
         if (message.contains('CHECK-IN written')) {
           _requestDelivered = true;
           _sending = false;
-          _status =
-              'Request sent. Stay nearby until the teacher marks you present.';
+          _status = 'Bluetooth check-in sent to the teacher. Tap Refresh to see your attendance.';
           _records = widget.service.loadMyAttendance();
         } else if (message.contains('failed') || message.contains('missing')) {
           _sending = false;
@@ -67,6 +68,16 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
       setState(
         () => _status = 'No valid roll number is assigned to your profile.',
       );
+      return;
+    }
+
+    if (_preparingBluetooth) return;
+    setState(() => _preparingBluetooth = true);
+    final ready = await ensureAttendanceBluetooth(context);
+    if (!mounted) return;
+    setState(() => _preparingBluetooth = false);
+    if (!ready) {
+      setState(() => _status = 'Turn on Bluetooth to broadcast attendance.');
       return;
     }
 
@@ -94,7 +105,16 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
 
   Future<void> _checkIn() async {
     final roll = _roll;
-    if (roll == null) return;
+    if (roll == null || _preparingBluetooth) return;
+
+    setState(() => _preparingBluetooth = true);
+    final ready = await ensureAttendanceBluetooth(context);
+    if (!mounted) return;
+    setState(() => _preparingBluetooth = false);
+    if (!ready) {
+      setState(() => _status = 'Turn on Bluetooth to send your check-in.');
+      return;
+    }
 
     setState(() {
       _sending = true;
@@ -146,7 +166,7 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
         const SizedBox(height: 16),
         if (!_broadcasting)
           FilledButton(
-            onPressed: roll == null ? null : _start,
+            onPressed: roll == null || _preparingBluetooth ? null : _start,
             child: const Text('Start broadcasting'),
           )
         else ...[
@@ -156,14 +176,14 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
           ),
           const SizedBox(height: 12),
           FilledButton(
-            onPressed: _sending ? null : _checkIn,
+            onPressed: _sending || _preparingBluetooth ? null : _checkIn,
             child: Text(_sending ? 'Sending…' : 'Send confirmation to teacher'),
           ),
         ],
         const SizedBox(height: 16),
         if (_requestDelivered)
           const Text(
-            'Check-in request delivered. Attendance is still pending until the nearby timer finishes.',
+            'Check-in delivered to the teacher. Your attendance will appear when it is saved.',
           ),
         Text(_status),
         const Divider(height: 32),

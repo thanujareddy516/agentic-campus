@@ -209,9 +209,10 @@ class UniSphereService {
     required String section,
   }) async {
     final value = section.trim();
-    await client!.from('student_enrollments').update({
-      'section': value.isEmpty ? null : value,
-    }).eq('id', enrollmentId);
+    await client!
+        .from('student_enrollments')
+        .update({'section': value.isEmpty ? null : value})
+        .eq('id', enrollmentId);
   }
 
   Future<List<Map<String, dynamic>>> loadAdminCourseSections() async {
@@ -430,6 +431,74 @@ class UniSphereService {
       ]);
     }
     return session['id'].toString();
+  }
+
+  Future<List<Map<String, dynamic>>> loadActiveCourseStudents(
+    String courseId,
+  ) async {
+    final rows = await client!
+        .from('student_enrollments')
+        .select(
+          'student_id,profiles!student_enrollments_student_id_fkey(full_name,roll_number)',
+        )
+        .eq('course_id', courseId)
+        .eq('status', 'active');
+    return rows.map((row) {
+      final profile = row['profiles'];
+      return {
+        'student_id': row['student_id'],
+        'full_name': profile is Map ? profile['full_name'] : null,
+        'roll_number': profile is Map ? profile['roll_number'] : null,
+        'status': 'absent',
+      };
+    }).toList();
+  }
+
+  Future<List<Map<String, dynamic>>> loadAttendanceSessionRecords(
+    String sessionId,
+  ) async {
+    final rows = await client!
+        .from('attendance_records')
+        .select(
+          'student_id,status,profiles!attendance_records_student_id_fkey(full_name,roll_number)',
+        )
+        .eq('session_id', sessionId);
+    return rows.map((row) {
+      final profile = row['profiles'];
+      return {
+        'student_id': row['student_id'],
+        'full_name': profile is Map ? profile['full_name'] : null,
+        'roll_number': profile is Map ? profile['roll_number'] : null,
+        'status': row['status'],
+      };
+    }).toList();
+  }
+
+  Future<void> updateAttendanceStatuses({
+    required String sessionId,
+    required Set<String> presentStudentIds,
+    required Set<String> absentStudentIds,
+  }) async {
+    Future<void> update(Set<String> ids, String status) async {
+      if (ids.isEmpty) return;
+      final rows = await client!
+          .from('attendance_records')
+          .update({
+            'status': status,
+            'checked_in_at': status == 'present'
+                ? DateTime.now().toUtc().toIso8601String()
+                : null,
+          })
+          .eq('session_id', sessionId)
+          .inFilter('student_id', ids.toList())
+          .select('student_id');
+      if (rows.length != ids.length) {
+        throw Exception('Some attendance records could not be updated.');
+      }
+    }
+
+    await update(presentStudentIds, 'present');
+    await update(absentStudentIds, 'absent');
   }
 
   Future<void> recordAttendanceCheckIn({
@@ -763,14 +832,17 @@ class UniSphereService {
     if (demoMode) {
       throw Exception('AI chat is disabled in demo mode.');
     }
-    final request = http.MultipartRequest(
-      'POST',
-      Uri.parse('${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/documents'),
-    )
-      ..headers['Authorization'] = 'Bearer $accessToken'
-      ..files.add(
-        http.MultipartFile.fromBytes('file', fileBytes, filename: fileName),
-      );
+    final request =
+        http.MultipartRequest(
+            'POST',
+            Uri.parse(
+              '${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/documents',
+            ),
+          )
+          ..headers['Authorization'] = 'Bearer $accessToken'
+          ..files.add(
+            http.MultipartFile.fromBytes('file', fileBytes, filename: fileName),
+          );
     if (conversationId != null) {
       request.fields['conversation_id'] = conversationId;
     }
@@ -785,9 +857,13 @@ class UniSphereService {
     }
     final data = decoded is Map<String, dynamic>
         ? decoded
-        : <String, dynamic>{'error': 'The server returned an unexpected response.'};
+        : <String, dynamic>{
+            'error': 'The server returned an unexpected response.',
+          };
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw Exception(data['error'] ?? 'Upload failed (${response.statusCode}).');
+      throw Exception(
+        data['error'] ?? 'Upload failed (${response.statusCode}).',
+      );
     }
     return data;
   }

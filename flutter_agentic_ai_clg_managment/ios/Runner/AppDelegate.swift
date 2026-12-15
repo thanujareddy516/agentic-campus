@@ -39,6 +39,8 @@ final class BleLab: NSObject, FlutterPlugin, CBPeripheralManagerDelegate, CBCent
   private var teacher: CBPeripheral?
   private var checkInStarted = Date()
   private var rollScan = false  // central is scanning for student roll beacons instead of the teacher
+  private var centralActionRequested = false
+  private var pendingReadyResult: FlutterResult?
   private var lastReported: [String: Date] = [:]
 
   init(channel: FlutterMethodChannel) { self.channel = channel }
@@ -66,9 +68,38 @@ final class BleLab: NSObject, FlutterPlugin, CBPeripheralManagerDelegate, CBCent
 
   private func hex(_ d: Data) -> String { d.map { String(format: "%02x", $0) }.joined() }
 
+  private func resolveBluetoothReady() {
+    guard let pendingReadyResult, let cm else { return }
+    switch cm.state {
+    case .poweredOn:
+      self.pendingReadyResult = nil
+      pendingReadyResult(true)
+    case .poweredOff, .unauthorized, .unsupported:
+      self.pendingReadyResult = nil
+      pendingReadyResult(false)
+    case .unknown, .resetting:
+      break
+    @unknown default:
+      self.pendingReadyResult = nil
+      pendingReadyResult(false)
+    }
+  }
+
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     let a = call.arguments as? [String: Any] ?? [:]
     switch call.method {
+    case "ensureBluetoothReady":
+      guard pendingReadyResult == nil else {
+        result(FlutterError(code: "busy", message: "Bluetooth request already in progress", details: nil))
+        return
+      }
+      pendingReadyResult = result
+      if cm == nil {
+        cm = CBCentralManager(
+          delegate: self, queue: nil,
+          options: [CBCentralManagerOptionShowPowerAlertKey: false])
+      }
+      resolveBluetoothReady()
     case "startPeripheral":
       advUuids = []
       if let s = a["tokenUuid"] as? String { advUuids.append(CBUUID(string: s)) }  // first -> main packet
@@ -78,6 +109,7 @@ final class BleLab: NSObject, FlutterPlugin, CBPeripheralManagerDelegate, CBCent
       if pm == nil { pm = CBPeripheralManager(delegate: self, queue: nil) } else { setUpServer() }
       result(nil)
     case "stopCheckIn":
+      centralActionRequested = false
       cm?.stopScan()
       if let t = teacher { cm?.cancelPeripheralConnection(t) }
       result(nil)
@@ -89,14 +121,18 @@ final class BleLab: NSObject, FlutterPlugin, CBPeripheralManagerDelegate, CBCent
     case "checkInToTeacher":
       checkInPayload = (a["payload"] as? FlutterStandardTypedData)?.data ?? Data()
       checkInStarted = Date()
+      centralActionRequested = true
+      rollScan = false
       if cm == nil { cm = CBCentralManager(delegate: self, queue: nil) } else { scanForTeacher() }
       result(nil)
     case "startRollScan":
+      centralActionRequested = true
       rollScan = true
       lastReported = [:]
       if cm == nil { cm = CBCentralManager(delegate: self, queue: nil) } else { startRollScan() }
       result(nil)
     case "stop":
+      centralActionRequested = false
       rollScan = false
       pm?.stopAdvertising()
       cm?.stopScan()
@@ -178,7 +214,10 @@ final class BleLab: NSObject, FlutterPlugin, CBPeripheralManagerDelegate, CBCent
 
   func centralManagerDidUpdateState(_ c: CBCentralManager) {
     log("central state=\(c.state.rawValue) (5=on)")
-    if c.state == .poweredOn { rollScan ? startRollScan() : scanForTeacher() }
+    resolveBluetoothReady()
+    if c.state == .poweredOn && centralActionRequested {
+      rollScan ? startRollScan() : scanForTeacher()
+    }
   }
 
   // shortcut: nil service filter only works in the foreground (iOS has no prefix match);

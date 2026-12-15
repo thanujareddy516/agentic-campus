@@ -1,0 +1,57 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// Checks Bluetooth before starting attendance on Android and iOS.
+Future<bool> ensureAttendanceBluetooth(BuildContext context) async {
+  try {
+    final ready = await const MethodChannel('ble_lab')
+        .invokeMethod<bool>('ensureBluetoothReady');
+    if (ready == true) return true;
+    if (context.mounted) {
+      await _showBluetoothMessage(
+        context,
+        defaultTargetPlatform == TargetPlatform.iOS
+            ? 'Turn on Bluetooth in Control Center or Settings, allow Bluetooth access, then try again.'
+            : 'Bluetooth is off or its permission was denied. Turn on Bluetooth, allow the requested permission, then try again.',
+      );
+    }
+    return false;
+  } on MissingPluginException {
+    if (defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS) {
+      if (context.mounted) {
+        await _showBluetoothMessage(
+          context,
+          'Update the app to use Bluetooth attendance.',
+        );
+      }
+      return false;
+    }
+    // Other platforms continue through their existing Bluetooth implementation.
+    return true;
+  } on PlatformException catch (error) {
+    if (context.mounted) {
+      await _showBluetoothMessage(
+        context,
+        error.message ?? 'Bluetooth is unavailable on this phone.',
+      );
+    }
+    return false;
+  }
+}
+
+Future<void> _showBluetoothMessage(BuildContext context, String message) =>
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Bluetooth needed'),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );

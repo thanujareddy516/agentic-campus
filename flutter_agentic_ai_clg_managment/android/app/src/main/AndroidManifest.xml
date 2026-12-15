@@ -9,9 +9,9 @@
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
 
     <application
-        android:label="flutter_agentic_ai_clg_managment"
+        android:label="Univerze"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@mipmap/univerze_final"
         android:usesCleartextTraffic="true">
         <activity
             android:name=".MainActivity"

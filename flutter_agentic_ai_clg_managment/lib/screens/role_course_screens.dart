@@ -1,9 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../services/unisphere_service.dart';
-
-const _blue = Color(0xFF3568E8);
-const _navy = Color(0xFF172554);
+import '../widgets/motion.dart';
 
 class TeacherStudentsScreen extends StatefulWidget {
   const TeacherStudentsScreen({required this.service, super.key});
@@ -33,30 +31,28 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
         }
         if (snapshot.hasError) {
           return _LoadError(
-            onRetry: () => setState(
-              () => _students = widget.service.loadMyStudents(),
-            ),
+            onRetry: () =>
+                setState(() => _students = widget.service.loadMyStudents()),
           );
         }
         final courses = _groupCourses(snapshot.data ?? []);
         if (courses.isEmpty) {
           return const _EmptyMessage(
             title: 'No students yet',
-            message: 'Students appear here when they enroll in a course you teach.',
+            message:
+                'Students appear here when they enroll in a course you teach.',
           );
         }
         return ListView(
           padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
           children: [
             const _Heading(
-              title: 'Your students',
               subtitle: 'Grouped by course and section. No filters needed.',
             ),
-            for (final course in courses)
-              _CourseCard(
-                course: course,
-                onEditSection: null,
-              ),
+            ...staggeredWidgets(
+              courses,
+              (course) => _CourseCard(course: course, onEditSection: null),
+            ),
           ],
         );
       },
@@ -147,11 +143,13 @@ class _AdminCourseSectionsScreenState extends State<AdminCourseSectionsScreen> {
           padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
           children: [
             const _Heading(
-              title: 'Courses and sections',
               subtitle: 'Open a course to review its roster and set sections.',
             ),
-            for (final course in courses)
-              _CourseCard(course: course, onEditSection: _editSection),
+            ...staggeredWidgets(
+              courses,
+              (course) =>
+                  _CourseCard(course: course, onEditSection: _editSection),
+            ),
           ],
         );
       },
@@ -167,6 +165,7 @@ class _CourseCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final students = List<Map<String, dynamic>>.from(
       course['students'] as List? ?? [],
     );
@@ -174,14 +173,14 @@ class _CourseCard extends StatelessWidget {
 
     return Card(
       child: ExpansionTile(
-        leading: const CircleAvatar(
-          backgroundColor: Color(0xFFEAF0FF),
-          child: Icon(Icons.menu_book_outlined, color: _blue),
+        leading: CircleAvatar(
+          backgroundColor: colors.primaryContainer,
+          child: Icon(Icons.menu_book_outlined, color: colors.primary),
         ),
         title: Text(
           '${course['code'] ?? ''} · ${course['name'] ?? ''}',
-          style: const TextStyle(
-            color: _navy,
+          style: TextStyle(
+            color: colors.onSurface,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -196,7 +195,9 @@ class _CourseCard extends StatelessWidget {
                 contentPadding: const EdgeInsets.symmetric(horizontal: 24),
                 leading: const Icon(Icons.person_outline),
                 title: Text(student['full_name']?.toString() ?? 'Student'),
-                subtitle: Text(student['roll_number']?.toString() ?? 'No roll number'),
+                subtitle: Text(
+                  student['roll_number']?.toString() ?? 'No roll number',
+                ),
                 trailing: onEditSection == null
                     ? null
                     : IconButton(
@@ -226,26 +227,28 @@ Map<String, List<Map<String, dynamic>>> _groupSections(
   return groups;
 }
 
-List<Map<String, dynamic>> _groupCourses(
-  List<Map<String, dynamic>> students,
-) {
+List<Map<String, dynamic>> _groupCourses(List<Map<String, dynamic>> students) {
   final groups = <String, Map<String, dynamic>>{};
   for (final student in students) {
     final course = student['course'] is Map
         ? Map<String, dynamic>.from(student['course'] as Map)
         : <String, dynamic>{};
     final key = course['code']?.toString() ?? 'unknown';
-    groups.putIfAbsent(key, () => {
-      'code': course['code'],
-      'name': course['name'],
-      'students': <Map<String, dynamic>>[],
-    });
+    groups.putIfAbsent(
+      key,
+      () => {
+        'code': course['code'],
+        'name': course['name'],
+        'students': <Map<String, dynamic>>[],
+      },
+    );
     (groups[key]!['students'] as List<Map<String, dynamic>>).add(student);
   }
   final courses = groups.values.toList();
-  courses.sort((a, b) => (a['code']?.toString() ?? '').compareTo(
-    b['code']?.toString() ?? '',
-  ));
+  courses.sort(
+    (a, b) =>
+        (a['code']?.toString() ?? '').compareTo(b['code']?.toString() ?? ''),
+  );
   return courses;
 }
 
@@ -261,8 +264,8 @@ class _SectionHeader extends StatelessWidget {
       alignment: Alignment.centerLeft,
       child: Text(
         label,
-        style: const TextStyle(
-          color: _blue,
+        style: TextStyle(
+          color: Theme.of(context).colorScheme.primary,
           fontWeight: FontWeight.w600,
         ),
       ),
@@ -271,9 +274,8 @@ class _SectionHeader extends StatelessWidget {
 }
 
 class _Heading extends StatelessWidget {
-  const _Heading({required this.title, required this.subtitle});
+  const _Heading({required this.subtitle});
 
-  final String title;
   final String subtitle;
 
   @override
@@ -283,15 +285,11 @@ class _Heading extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          title,
-          style: const TextStyle(
-            fontSize: 24,
-            color: _navy,
-            fontWeight: FontWeight.w700,
+          subtitle,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
-        const SizedBox(height: 4),
-        Text(subtitle, style: TextStyle(color: Colors.blueGrey.shade700)),
       ],
     ),
   );
@@ -310,7 +308,13 @@ class _EmptyMessage extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(title, style: const TextStyle(fontSize: 20, color: _navy)),
+          Text(
+            title,
+            style: TextStyle(
+              fontSize: 23,
+              color: Theme.of(context).colorScheme.onSurface,
+            ),
+          ),
           const SizedBox(height: 8),
           Text(message, textAlign: TextAlign.center),
         ],

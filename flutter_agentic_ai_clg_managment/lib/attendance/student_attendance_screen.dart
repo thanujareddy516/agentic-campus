@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../services/unisphere_service.dart';
+import '../widgets/attendance_signal.dart';
+import '../widgets/motion.dart';
 import 'bluetooth_ready.dart';
 import 'roll_beacon.dart';
 
@@ -9,11 +11,13 @@ class StudentAttendanceScreen extends StatefulWidget {
   const StudentAttendanceScreen({
     required this.profile,
     required this.service,
+    this.actionTourKey,
     super.key,
   });
 
   final Map<String, dynamic> profile;
   final UniSphereService service;
+  final GlobalKey? actionTourKey;
 
   @override
   State<StudentAttendanceScreen> createState() =>
@@ -159,70 +163,331 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
   Widget build(BuildContext context) {
     final roll = _roll;
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Text('Your roll number: ${roll ?? 'Not assigned'}'),
-        const SizedBox(height: 16),
-        if (!_broadcasting)
-          FilledButton(
-            onPressed: roll == null || _preparingBluetooth ? null : _start,
-            child: const Text('Start broadcasting'),
-          )
-        else ...[
-          OutlinedButton(
-            onPressed: _stop,
-            child: const Text('Stop broadcasting'),
-          ),
-          const SizedBox(height: 12),
-          FilledButton(
-            onPressed: _sending || _preparingBluetooth ? null : _checkIn,
-            child: Text(_sending ? 'Sending…' : 'Send confirmation to teacher'),
-          ),
-        ],
-        const SizedBox(height: 16),
-        if (_requestDelivered)
-          const Text(
-            'Check-in delivered to the teacher. Your attendance will appear when it is saved.',
-          ),
-        Text(_status),
-        const Divider(height: 32),
-        Row(
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 880),
+        child: ListView(
+          padding: const EdgeInsets.all(16),
           children: [
-            const Expanded(
-              child: Text(
-                'My attendance history',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surface,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: Theme.of(context).colorScheme.outlineVariant,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.badge_outlined,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    'Roll number',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    roll ?? 'Not assigned',
+                    style: Theme.of(context).textTheme.titleSmall
+                        ?.copyWith(fontWeight: FontWeight.w800),
+                  ),
+                ],
               ),
             ),
-            IconButton(
-              tooltip: 'Refresh attendance',
-              onPressed: () =>
-                  setState(() => _records = widget.service.loadMyAttendance()),
-              icon: const Icon(Icons.refresh),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.primaryContainer
+                    .withValues(alpha: .58),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: Theme.of(context).colorScheme.primary
+                      .withValues(alpha: .18),
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  AttendanceSignal(
+                    active: _broadcasting,
+                    confirmed: _requestDelivered,
+                    size: 58,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Before check-in',
+                          style: Theme.of(context).textTheme.titleSmall
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                        const SizedBox(height: 3),
+                        const Text(
+                          'Turn on Bluetooth before you start attendance. Keep it on while broadcasting your beacon.',
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 360),
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 260),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  transitionBuilder: (child, animation) => FadeTransition(
+                    opacity: animation,
+                    child: SizeTransition(
+                      sizeFactor: animation,
+                      alignment: Alignment.topCenter,
+                      child: child,
+                    ),
+                  ),
+                  child: !_broadcasting
+                      ? SizedBox(
+                          key: const ValueKey('attendance-start'),
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            key: widget.actionTourKey,
+                            onPressed: roll == null || _preparingBluetooth
+                                ? null
+                                : _start,
+                            icon: const Icon(Icons.bluetooth_searching_rounded),
+                            label: const Text('Start broadcasting'),
+                            style: FilledButton.styleFrom(
+                              foregroundColor: Colors.white,
+                              minimumSize: const Size.fromHeight(52),
+                            ),
+                          ),
+                        )
+                      : Column(
+                          key: const ValueKey('attendance-active'),
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: _stop,
+                              icon: const Icon(Icons.stop_circle_outlined),
+                              label: const Text('Stop broadcasting'),
+                            ),
+                            const SizedBox(height: 10),
+                            FilledButton.icon(
+                              onPressed:
+                                  _sending ||
+                                      _requestDelivered ||
+                                      _preparingBluetooth
+                                  ? null
+                                  : _checkIn,
+                              icon: _sending
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : Icon(
+                                      _requestDelivered
+                                          ? Icons.check_rounded
+                                          : Icons.send_rounded,
+                                    ),
+                              label: Text(
+                                _sending
+                                    ? 'Sending confirmation...'
+                                    : _requestDelivered
+                                    ? 'Check-in sent to teacher'
+                                    : 'Confirm attendance with teacher',
+                              ),
+                              style: FilledButton.styleFrom(
+                                foregroundColor: Colors.white,
+                                minimumSize: const Size.fromHeight(52),
+                              ),
+                            ),
+                          ],
+                        ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            if (_status.isNotEmpty)
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 220),
+                child: Padding(
+                  key: ValueKey(_status),
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Text(
+                    _status,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: _requestDelivered
+                          ? const Color(0xFF20A67A)
+                          : Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontWeight: _requestDelivered ? FontWeight.w700 : null,
+                    ),
+                  ),
+                ),
+              ),
+            FutureBuilder<List<Map<String, dynamic>>>(
+              future: _records,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (snapshot.hasError) {
+                  return Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(18),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Could not load your attendance.'),
+                          const SizedBox(height: 8),
+                          Text(
+                            snapshot.error.toString(),
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton.icon(
+                              onPressed: () => setState(
+                                () => _records = widget.service
+                                    .loadMyAttendance(),
+                              ),
+                              icon: const Icon(Icons.refresh),
+                              label: const Text('Retry'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+                final rows = snapshot.data ?? [];
+                final total = rows.length;
+                final present = rows
+                    .where((row) => row['status'] == 'present')
+                    .length;
+                final percentage = total == 0 ? 0.0 : present / total;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Divider(height: 32),
+                    if (total > 0) ...[
+                      _attendanceSummary(
+                        present: present,
+                        total: total,
+                        value: percentage,
+                      ),
+                      const SizedBox(height: 22),
+                    ],
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'My attendance history',
+                            style: Theme.of(context).textTheme.headlineSmall
+                                ?.copyWith(fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Refresh attendance',
+                          onPressed: () => setState(
+                            () => _records = widget.service.loadMyAttendance(),
+                          ),
+                          icon: const Icon(Icons.refresh),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    if (rows.isEmpty)
+                      const Card(
+                        child: Padding(
+                          padding: EdgeInsets.all(18),
+                          child: Text('No attendance has been recorded yet.'),
+                        ),
+                      )
+                    else
+                      ...staggeredWidgets(rows, _attendanceRow),
+                  ],
+                );
+              },
             ),
           ],
         ),
-        const SizedBox(height: 8),
-        FutureBuilder<List<Map<String, dynamic>>>(
-          future: _records,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            if (snapshot.hasError) {
-              return Text('Could not load your attendance: ${snapshot.error}');
-            }
-            final rows = snapshot.data ?? [];
-            if (rows.isEmpty) {
-              return const Text('No attendance has been recorded yet.');
-            }
-            return Column(
-              children: [for (final row in rows) _attendanceRow(row)],
-            );
-          },
+      ),
+    );
+  }
+
+  Widget _attendanceSummary({
+    required int present,
+    required int total,
+    required double value,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Row(
+          children: [
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: value),
+              duration: const Duration(milliseconds: 850),
+              curve: Curves.easeOutCubic,
+              builder: (context, progress, _) => SizedBox.square(
+                dimension: 92,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    CircularProgressIndicator(
+                      value: progress,
+                      strokeWidth: 8,
+                      strokeCap: StrokeCap.round,
+                      backgroundColor: colors.primary.withValues(alpha: .12),
+                      color: colors.primary,
+                    ),
+                    Text(
+                      '${(progress * 100).round()}%',
+                      style: Theme.of(context).textTheme.titleLarge
+                          ?.copyWith(fontWeight: FontWeight.w800),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 18),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Attendance this term',
+                    style: Theme.of(context).textTheme.titleLarge
+                        ?.copyWith(fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    '$present of $total recorded classes attended',
+                    style: Theme.of(context).textTheme.bodyMedium
+                        ?.copyWith(color: colors.onSurfaceVariant),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 
@@ -230,10 +495,31 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
     final session = row['attendance_sessions'];
     final course = session is Map ? session['courses'] : null;
     final courseName = course is Map
-        ? '${course['code'] ?? ''}  ${course['name'] ?? ''}'
-        : 'Class';
+        ? [course['code'], course['name']]
+              .where(
+                (value) => value != null && value.toString().trim().isNotEmpty,
+              )
+              .join('  ')
+        : '';
     final present = row['status'] == 'present';
     final pending = !present && session is Map && session['closed_at'] == null;
+    final sessionDate = session is Map
+        ? session['session_date']?.toString()
+        : null;
+    final checkedInAt = DateTime.tryParse(
+      row['checked_in_at']?.toString() ?? '',
+    )?.toLocal();
+    final dateLabel = sessionDate?.isNotEmpty == true
+        ? sessionDate!
+        : checkedInAt == null
+        ? 'Date unavailable'
+        : '${checkedInAt.year}-${checkedInAt.month.toString().padLeft(2, '0')}-${checkedInAt.day.toString().padLeft(2, '0')}';
+    final statusAndDate =
+        '$dateLabel  |  ${present
+            ? 'Present'
+            : pending
+            ? 'Pending'
+            : 'Absent'}';
     return Card(
       child: ListTile(
         leading: Icon(
@@ -248,14 +534,8 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
               ? Colors.orange
               : Colors.redAccent,
         ),
-        title: Text(courseName),
-        subtitle: Text(
-          '${session is Map ? session['session_date'] ?? '' : ''}  •  ${present
-              ? 'Present'
-              : pending
-              ? 'Pending'
-              : 'Absent'}',
-        ),
+        title: Text(courseName.isEmpty ? 'Attendance record' : courseName),
+        subtitle: Text(statusAndDate),
       ),
     );
   }

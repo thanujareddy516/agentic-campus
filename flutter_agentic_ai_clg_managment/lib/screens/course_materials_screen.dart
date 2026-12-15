@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../services/unisphere_service.dart';
+import '../widgets/motion.dart';
 
 class CourseMaterialsScreen extends StatefulWidget {
   const CourseMaterialsScreen({
@@ -59,11 +60,9 @@ class _CourseMaterialsScreenState extends State<CourseMaterialsScreen> {
         'jpeg',
       ],
     );
-    // file_picker 13 returns the chosen files directly (empty list = cancelled)
-    // and reads the contents on request instead of via `withData`.
     if (result.isEmpty) return;
     final selected = result.single;
-    final bytes = await selected.readAsBytes();
+    final bytes = await selected.xFile.readAsBytes();
     if (bytes.length > 20 * 1024 * 1024) {
       _showMessage('Please choose a file smaller than 20 MB.');
       return;
@@ -75,9 +74,7 @@ class _CourseMaterialsScreenState extends State<CourseMaterialsScreen> {
   }
 
   Future<void> _upload() async {
-    if (_courseId == null ||
-        _title.text.trim().isEmpty ||
-        _fileBytes == null) {
+    if (_courseId == null || _title.text.trim().isEmpty || _fileBytes == null) {
       _showMessage('Choose a course, add a title, and select a file.');
       return;
     }
@@ -176,7 +173,7 @@ class _CourseMaterialsScreenState extends State<CourseMaterialsScreen> {
               child: Text('No course notes or documents have been uploaded.'),
             );
           }
-          return Column(children: [for (final row in rows) _materialCard(row)]);
+          return Column(children: staggeredWidgets(rows, _materialCard));
         },
       ),
     ],
@@ -190,7 +187,7 @@ class _CourseMaterialsScreenState extends State<CourseMaterialsScreen> {
         children: [
           const Text(
             'Upload course materials',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 12),
           FutureBuilder<List<Map<String, dynamic>>>(

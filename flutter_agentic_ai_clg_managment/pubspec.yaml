@@ -1,5 +1,5 @@
 name: flutter_agentic_ai_clg_managment
-description: "A new Flutter project."
+description: "Univerze campus learning and AI assistant app."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -34,6 +34,7 @@ dependencies:
   file_picker: ^13.6.0
   http: ^1.6.0
   supabase_flutter: ^2.12.0
+  shared_preferences: ^2.5.6
   url_launcher: ^6.3.3
 
   # The following adds the Cupertino Icons font to your application.

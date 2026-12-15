@@ -19,8 +19,8 @@ class CourseworkScreen extends StatelessWidget {
     length: 2,
     child: Column(
       children: [
-        const Material(
-          color: Colors.white,
+        Material(
+          color: Theme.of(context).colorScheme.surface,
           child: TabBar(
             isScrollable: true,
             tabs: [

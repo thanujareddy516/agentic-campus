@@ -87,10 +87,11 @@ test("students cannot make themselves admin, but can edit their name", async () 
   assert.ok(!(await as("student1", `update profiles set full_name = 'Thanuja R.' where id = auth.uid()`)).error);
 });
 
-test("profile visibility: own, teachers, taught students; admin sees all", async () => {
+test("profile visibility: own, teachers, all active students for teachers; admin sees all", async () => {
   assert.equal((await as("student1", `select 1 from profiles where id = $1`, [ids.student2])).rows.length, 0);
   assert.equal((await as("student1", `select 1 from profiles where id = $1`, [ids.teacher])).rows.length, 1);
-  assert.equal(await one("teacher", `select count(*)::int from profiles where role = 'student'`), 2);
+  // Teachers see every active student (so they can add them to their courses).
+  assert.equal(await one("teacher", `select count(*)::int from profiles where role = 'student'`), 3);
   assert.equal(await one("admin", `select count(*)::int from profiles`), 5);
 });
 
@@ -299,4 +300,62 @@ test("public sign-ups wait for the Dean's approval", async () => {
   assert.ok((await one("signup", `select count(*)::int from courses`)) > 0, "sees courses once approved");
   assert.ok((await one("signup", `select count(*)::int from profiles where role = 'teacher'`)) > 0,
     "sees teachers once approved");
+});
+
+test("teachers can create courses and then teach them; students cannot", async () => {
+  const add = (who, code) => as(who, `insert into courses (code, name, credits) values ($1, 'New Course', 3) returning id`, [code]);
+  assert.ok((await add("student1", "ST100")).error, "students cannot create courses");
+
+  const r = await add("teacher", "TC100");
+  assert.ok(!r.error, r.error);
+  const id = r.rows[0].id;
+  assert.equal((await db.query(`select created_by from courses where id = $1`, [id])).rows[0].created_by, ids.teacher,
+    "recorded as the teacher's course");
+
+  // Cannot pretend another person created it.
+  assert.ok((await as("teacher", `insert into courses (code, name, created_by) values ('TC101', 'X', $1)`, [ids.admin])).error,
+    "cannot create a course in someone else's name");
+
+  // The creator counts as its teacher: can add its first class and an assignment.
+  assert.ok(!(await as("teacher", `insert into timetable_entries (course_id, faculty_id, day_of_week, start_time, end_time)
+    values ($1, $2, 3, '15:00', '16:00')`, [id, ids.teacher])).error, "can add the first class");
+  assert.ok(!(await as("teacher", `insert into assignments (course_id, title, due_at) values ($1, 'HW1', now() + interval '7 days')`,
+    [id])).error, "can post an assignment");
+
+  // Teachers still cannot change or delete a course, but can enrol students in their own.
+  assert.equal((await as("teacher", `update courses set name = 'Renamed' where id = $1 returning id`, [id])).rows.length, 0);
+  assert.equal((await as("teacher", `delete from courses where id = $1 returning id`, [id])).rows.length, 0);
+  assert.ok(!(await as("teacher", `insert into student_enrollments (student_id, course_id) values ($1, $2)`, [ids.student1, id])).error,
+    "teachers can enrol students in a course they created");
+
+  // The Dean can still create courses.
+  assert.ok(!(await add("admin", "AD100")).error, "the Dean can create courses");
+});
+
+test("teachers can remove and add students only in courses they teach", async () => {
+  const count = async (course) => (await db.query(
+    `select count(*)::int n from student_enrollments where student_id = $1 and course_id = $2`, [ids.student1, course])).rows[0].n;
+  // A course the teacher has nothing to do with.
+  const other = (await db.query(`insert into courses (code, name) values ('OT100', 'Other') returning id`)).rows[0].id;
+  await db.query(`insert into student_enrollments (student_id, course_id) values ($1, $2), ($1, $3) on conflict do nothing`,
+    [ids.student1, C1, other]);
+
+  await as("teacher", `delete from student_enrollments where student_id = $1 and course_id = $2`, [ids.student1, other]);
+  assert.equal(await count(other), 1, "cannot remove from another teacher's course");
+  await as("student1", `delete from student_enrollments where student_id = $1 and course_id = $2`, [ids.student1, C1]);
+  assert.equal(await count(C1), 1, "students cannot remove themselves");
+  await as("teacher", `delete from student_enrollments where student_id = $1 and course_id = $2`, [ids.student1, C1]);
+  assert.equal(await count(C1), 0, "the course's teacher can remove a student");
+  // Adding back: only into their own courses, and students cannot add themselves.
+  assert.ok((await as("student1", `insert into student_enrollments (student_id, course_id) values ($1, $2)`, [ids.student1, C1])).error,
+    "students cannot enrol themselves");
+  assert.ok(!(await as("teacher", `insert into student_enrollments (student_id, course_id) values ($1, $2)`, [ids.student1, C1])).error,
+    "the course's teacher can enrol a student");
+  await db.query(`delete from student_enrollments where student_id = $1 and course_id = $2`, [ids.student1, other]);
+  assert.ok((await as("teacher", `insert into student_enrollments (student_id, course_id) values ($1, $2)`, [ids.student1, other])).error,
+    "cannot enrol into another teacher's course");
+  // Teachers can find any active student to add (e.g. student2).
+  assert.equal(await one("teacher", `select count(*)::int from profiles where id = $1`, [ids.student2]), 1);
+  // Students still cannot see each other.
+  assert.equal(await one("student1", `select count(*)::int from profiles where id = $1`, [ids.student2]), 0);
 });

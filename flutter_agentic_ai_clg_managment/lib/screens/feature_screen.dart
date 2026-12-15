@@ -2099,7 +2099,9 @@ class _DataScreenState extends State<_DataScreen> {
                     'Department',
                     department is Map ? department['name'] : null,
                   ),
-                  _profileRow('Semester', widget.profile['semester']),
+                  // Semester is only for students (not teachers or the Dean).
+                  if (widget.profile['role'] == 'student')
+                    _profileRow('Semester', widget.profile['semester']),
                   _profileRow(
                     widget.profile['role'] == 'student'
                         ? 'Roll number'

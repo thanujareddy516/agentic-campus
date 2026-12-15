@@ -147,6 +147,12 @@ class UniSphereService {
           .select('course_id')
           .eq('faculty_id', userId);
       ids = rows.map((row) => row['course_id']).toList();
+      // Courses this teacher created (they may not have classes yet).
+      final created = await client!
+          .from('courses')
+          .select('id')
+          .eq('created_by', userId);
+      ids.addAll(created.map((row) => row['id']));
     }
     ids = ids.toSet().toList();
     if (ids.isEmpty) return [];

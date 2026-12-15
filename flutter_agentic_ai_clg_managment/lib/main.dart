@@ -434,7 +434,8 @@ class UniSphereHome extends StatefulWidget {
 }
 
 class _UniSphereHomeState extends State<UniSphereHome> {
-  String _page = 'Overview';
+  // The app opens on Agentic AI.
+  String _page = 'AI Assistant';
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   final _menuTourKey = GlobalKey();
   final _aiMenuTourKey = GlobalKey();
@@ -483,7 +484,7 @@ class _UniSphereHomeState extends State<UniSphereHome> {
   Future<void> _finishGuide() async {
     _scaffoldKey.currentState?.closeDrawer();
     setState(() {
-      _page = 'Overview';
+      _page = 'AI Assistant'; // after the tour, land on Agentic AI
       _tourStep = null;
     });
     try {

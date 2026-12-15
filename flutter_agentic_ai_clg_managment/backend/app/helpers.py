@@ -57,7 +57,8 @@ def my_course_ids(caller: Caller) -> list[str]:
         return [r["id"] for r in rows]
     if caller.role == "teacher":
         rows = caller.db.table("timetable_entries").select("course_id").eq("faculty_id", caller.id).execute().data
-        return list({r["course_id"] for r in rows})
+        created = caller.db.table("courses").select("id").eq("created_by", caller.id).execute().data
+        return list({r["course_id"] for r in rows} | {r["id"] for r in created})
     rows = (
         caller.db.table("student_enrollments").select("course_id")
         .eq("student_id", caller.id).eq("status", "active").execute().data

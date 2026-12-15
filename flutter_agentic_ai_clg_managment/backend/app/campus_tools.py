@@ -663,11 +663,12 @@ def execute_create_course(caller, args):
         course = caller.db.table("courses").insert({
             "code": args["code"], "name": args["name"], "credits": args["credits"],
             "semester": args["semester"], "department_id": args["department_id"],
+            "created_by": caller.id,
         }).execute().data[0]
         if args["student_ids"]:
-            caller.db.table("student_enrollments").upsert(
+            caller.db.table("student_enrollments").insert(
                 [{"student_id": sid, "course_id": course["id"], "status": "active", "auto_enrolled": False}
-                 for sid in args["student_ids"]], on_conflict="student_id,course_id").execute()
+                 for sid in args["student_ids"]]).execute()
     except APIError as e:
         return False, f"Couldn't create the course: {friendly(e)}"
     msg = f"✅ Course {args['code']} {args['name']} created"
@@ -679,10 +680,14 @@ def execute_create_course(caller, args):
 def prepare_enroll_student(caller, args):
     course = find_my_course(caller, clean_text(args.get("course_code"), 40))
     if not course:  # also allow the course name
-        rows = caller.db.table("courses").select("id, code, name").ilike("name", f"%{like_safe(clean_text(args.get('course_code'), 80))}%").limit(10).execute().data
+        query = caller.db.table("courses").select("id, code, name").ilike("name", f"%{like_safe(clean_text(args.get('course_code'), 80))}%")
+        if caller.role == "teacher":  # teachers: only courses they teach
+            query = query.in_("id", my_course_ids(caller) or ["00000000-0000-0000-0000-000000000000"])
+        rows = query.limit(10).execute().data
         course = pick_one(rows, "course", lambda r: f"{r['code']} {r['name']}") if rows else None
     if not course:
-        raise ActionProblem("I couldn't find that course.")
+        raise ActionProblem("I couldn't find that course among the courses you teach." if caller.role == "teacher"
+                            else "I couldn't find that course.")
     student = _find_student(caller, args.get("student_name"))
     existing = (caller.db.table("student_enrollments").select("status").eq("course_id", course["id"])
                 .eq("student_id", student["id"]).execute().data)
@@ -694,9 +699,11 @@ def prepare_enroll_student(caller, args):
 
 def execute_enroll_student(caller, args):
     try:
-        caller.db.table("student_enrollments").upsert({
+        # Clear an old (dropped) enrolment first, then add a fresh one.
+        caller.db.table("student_enrollments").delete().eq("student_id", args["student_id"]).eq("course_id", args["course_id"]).execute()
+        caller.db.table("student_enrollments").insert({
             "student_id": args["student_id"], "course_id": args["course_id"], "status": "active", "auto_enrolled": False,
-        }, on_conflict="student_id,course_id").execute()
+        }).execute()
     except APIError as e:
         return False, f"Couldn't enrol: {friendly(e)}"
     return True, f"✅ {args['who']} enrolled in {args['label']}."
@@ -705,7 +712,8 @@ def execute_enroll_student(caller, args):
 def prepare_unenroll_student(caller, args):
     course = find_my_course(caller, clean_text(args.get("course_code"), 40))
     if not course:
-        raise ActionProblem("I couldn't find that course.")
+        raise ActionProblem("I couldn't find that course among the courses you teach." if caller.role == "teacher"
+                            else "I couldn't find that course.")
     student = pick_one(find_enrolled_students(caller, course["id"], clean_text(args.get("student_name"), 80)),
                        "student", lambda r: r.get("full_name") or "?")
     return (f"Remove {student['full_name']} from {course['code']} {course['name']}.",
@@ -718,7 +726,7 @@ def execute_unenroll_student(caller, args):
                 .eq("course_id", args["course_id"]).execute().data)
     except APIError as e:
         return False, f"Couldn't remove: {friendly(e)}"
-    return (True, f"✅ {args['who']} removed from {args['label']}.") if done else (False, "Couldn't remove: only the Dean can do that.")
+    return (True, f"✅ {args['who']} removed from {args['label']}.") if done else (False, "Couldn't remove: you can only remove students from courses you teach.")
 
 
 def prepare_update_account(caller, args):
@@ -836,9 +844,10 @@ ACTION_TOOLS: dict[str, ActionTool] = {
         }, "required": ["course_code", "day"], "additionalProperties": False},
         prepare_remove_class, execute_remove_class),
     "create_course": ActionTool(
-        ["admin"], "Dean: create a new course, and optionally enrol students in it in the same step "
-        "(e.g. 'add a course called System Design and add Akshay to it'). The code is generated if not given. "
-        "Needs confirmation.",
+        STAFF, "Create a new course (teachers and the Dean), and optionally enrol students in it in the same step "
+        "(e.g. 'add a course called System Design and add Akshay to it'). "
+        "A teacher who creates a course becomes its teacher and can then add its classes. "
+        "The code is generated if not given. Needs confirmation.",
         {"type": "object", "properties": {
             "name": {"type": "string"}, "code": {"type": "string", "description": "Optional, e.g. CS310"},
             "department_code": {"type": "string", "description": "Optional, e.g. CSE"},
@@ -847,12 +856,14 @@ ACTION_TOOLS: dict[str, ActionTool] = {
         }, "required": ["name"], "additionalProperties": False},
         prepare_create_course, execute_create_course),
     "enroll_student": ActionTool(
-        ["admin"], "Dean: enrol a student in a course (by course code or name). Needs confirmation.",
+        STAFF, "Enrol a student in a course, by course code or name (teachers: only courses they teach; "
+        "the Dean: any course). Needs confirmation.",
         {"type": "object", "properties": {"student_name": {"type": "string"}, "course_code": {"type": "string"}},
          "required": ["student_name", "course_code"], "additionalProperties": False},
         prepare_enroll_student, execute_enroll_student),
     "unenroll_student": ActionTool(
-        ["admin"], "Dean: remove a student from a course. Needs confirmation.",
+        STAFF, "Remove a student from a course (teachers: only courses they teach; the Dean: any course). "
+        "Needs confirmation.",
         {"type": "object", "properties": {"student_name": {"type": "string"}, "course_code": {"type": "string"}},
          "required": ["student_name", "course_code"], "additionalProperties": False},
         prepare_unenroll_student, execute_unenroll_student),

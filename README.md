@@ -1,4 +1,4 @@
-# Univerze: a campus app with an AI agent
+# Univerze: A campus app with an AI agent
 
 Univerze  is a university app for **students, teachers and the Dean**.
 Its main screen is an **AI assistant that doesn't just answer questions; it does things**. You

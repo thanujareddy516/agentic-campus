@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -5,6 +6,17 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../services/unisphere_service.dart';
+
+String _localTime(BuildContext context, DateTime value) {
+  final local = value.toLocal();
+  final date = MaterialLocalizations.of(context).formatMediumDate(local);
+  return '$date, ${local.year} · ${TimeOfDay.fromDateTime(local).format(context)} (local time)';
+}
+
+String _submittedTime(BuildContext context, dynamic raw) {
+  final date = DateTime.tryParse(raw?.toString() ?? '');
+  return date == null ? 'Unknown' : _localTime(context, date);
+}
 
 class AssignmentsScreen extends StatefulWidget {
   const AssignmentsScreen({
@@ -26,7 +38,9 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
   late Future<List<Map<String, dynamic>>> _assignments;
   late Future<List<Map<String, dynamic>>> _courses;
   String? _courseId;
-  DateTime _dueAt = DateTime.now().add(const Duration(days: 7));
+  DateTime _dueAt = DateUtils.dateOnly(
+    DateTime.now().add(const Duration(days: 7)),
+  ).copyWith(hour: 23, minute: 59);
   bool _saving = false;
 
   String get _role => widget.profile['role']?.toString() ?? 'student';
@@ -40,11 +54,21 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
   }
 
   Future<void> _reload() async {
-    setState(() => _assignments = widget.service.loadAssignments());
+    if (mounted) {
+      setState(() {
+        _assignments = widget.service.loadAssignments();
+      });
+    }
   }
 
   Future<void> _createAssignment() async {
     if (_courseId == null || _title.text.trim().isEmpty) return;
+    if (!_dueAt.isAfter(DateTime.now())) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Choose a future deadline.')),
+      );
+      return;
+    }
     setState(() => _saving = true);
     try {
       await widget.service.createAssignment(
@@ -68,12 +92,16 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
     }
   }
 
-  Future<void> _submit(Map<String, dynamic> assignment) async {
+  Future<void> _submit(Map<String, dynamic> assignment, DateTime due) async {
     final submission = await showDialog<_SubmissionData>(
       context: context,
-      builder: (context) => const _SubmissionDialog(),
+      builder: (context) => _SubmissionDialog(due),
     );
-    if (submission == null) return;
+    if (submission == null || !mounted) return;
+    if (!DateTime.now().isBefore(due)) {
+      _showError('The submission deadline has passed.');
+      return;
+    }
 
     try {
       await widget.service.submitAssignment(
@@ -132,25 +160,26 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
   Future<void> _chooseDueDate() async {
     final picked = await showDatePicker(
       context: context,
-      initialDate: _dueAt,
+      initialDate: _dueAt.isBefore(DateTime.now()) ? DateTime.now() : _dueAt,
       firstDate: DateTime.now(),
       lastDate: DateTime.now().add(const Duration(days: 365)),
     );
-    if (picked == null) return;
+    if (picked == null || !mounted) return;
+    setState(
+      () => _dueAt = picked.copyWith(hour: _dueAt.hour, minute: _dueAt.minute),
+    );
+  }
+
+  Future<void> _chooseDueTime() async {
     final time = await showTimePicker(
       context: context,
       initialTime: TimeOfDay.fromDateTime(_dueAt),
+      helpText: 'Submission deadline',
     );
-    if (time == null) return;
-    setState(() {
-      _dueAt = DateTime(
-        picked.year,
-        picked.month,
-        picked.day,
-        time.hour,
-        time.minute,
-      );
-    });
+    if (time == null || !mounted) return;
+    setState(
+      () => _dueAt = _dueAt.copyWith(hour: time.hour, minute: time.minute),
+    );
   }
 
   void _showError(Object error) {
@@ -242,14 +271,21 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
               decoration: const InputDecoration(labelText: 'Instructions'),
             ),
             const SizedBox(height: 8),
-            Row(
+            const Text('Submission deadline (local time)'),
+            Wrap(
+              spacing: 10,
               children: [
-                Expanded(
-                  child: Text('Due: ${_dueAt.toLocal()}'.split('.').first),
+                OutlinedButton.icon(
+                  onPressed: _saving ? null : _chooseDueDate,
+                  icon: const Icon(Icons.calendar_today_outlined),
+                  label: Text(
+                    MaterialLocalizations.of(context).formatShortDate(_dueAt),
+                  ),
                 ),
-                TextButton(
-                  onPressed: _chooseDueDate,
-                  child: const Text('Change due date'),
+                OutlinedButton.icon(
+                  onPressed: _saving ? null : _chooseDueTime,
+                  icon: const Icon(Icons.schedule),
+                  label: Text(TimeOfDay.fromDateTime(_dueAt).format(context)),
                 ),
               ],
             ),
@@ -270,10 +306,7 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
     final courseName = course is Map
         ? '${course['code'] ?? ''}  ${course['name'] ?? ''}'
         : 'Course';
-    final isLate =
-        DateTime.tryParse(assignment['due_at']?.toString() ?? '')
-            ?.isBefore(DateTime.now()) ??
-        false;
+    final due = DateTime.tryParse(assignment['due_at']?.toString() ?? '');
     final mayDelete =
         _role == 'admin' ||
         assignment['created_by']?.toString() ==
@@ -294,17 +327,36 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
             Text(assignment['description']?.toString() ?? ''),
             const SizedBox(height: 8),
             Text(
-              'Due: ${assignment['due_at'] ?? ''}${isLate ? '  (past due)' : ''}',
+              due == null
+                  ? 'Deadline unavailable'
+                  : 'Due ${_localTime(context, due)}',
+              style: const TextStyle(fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
               children: [
-                if (_role == 'student')
-                  FilledButton.icon(
-                    onPressed: () => _submit(assignment),
-                    icon: const Icon(Icons.upload_file),
-                    label: const Text('Submit work'),
+                if (due != null)
+                  _DeadlineAction(
+                    due: due,
+                    builder: (closed) {
+                      if (_role != 'student') {
+                        return closed
+                            ? const Text('Past due')
+                            : const SizedBox.shrink();
+                      }
+                      return FilledButton.icon(
+                        onPressed: closed
+                            ? null
+                            : () => _submit(assignment, due),
+                        icon: Icon(
+                          closed ? Icons.lock_outline : Icons.upload_file,
+                        ),
+                        label: Text(
+                          closed ? 'Submissions closed' : 'Submit work',
+                        ),
+                      );
+                    },
                   ),
                 if (_role == 'teacher' || _role == 'admin')
                   OutlinedButton.icon(
@@ -332,7 +384,7 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
                   return Padding(
                     padding: const EdgeInsets.only(top: 8),
                     child: Text(
-                      'Submitted ${submission['submitted_at'] ?? ''}  •  Grade: ${submission['grade'] ?? 'Not reviewed'}',
+                      'Submitted ${_submittedTime(context, submission['submitted_at'])}  •  Grade: ${submission['grade'] ?? 'Not reviewed'}',
                     ),
                   );
                 },
@@ -360,7 +412,8 @@ class _SubmissionData {
 }
 
 class _SubmissionDialog extends StatefulWidget {
-  const _SubmissionDialog();
+  const _SubmissionDialog(this.due);
+  final DateTime due;
 
   @override
   State<_SubmissionDialog> createState() => _SubmissionDialogState();
@@ -409,11 +462,14 @@ class _SubmissionDialogState extends State<_SubmissionDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: const Text('Submit your work'),
+    scrollable: true,
     content: SizedBox(
       width: 440,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          Text('Due ${_localTime(context, widget.due)}'),
+          const SizedBox(height: 12),
           TextField(
             controller: _response,
             onChanged: (_) => setState(() {}),
@@ -438,14 +494,18 @@ class _SubmissionDialogState extends State<_SubmissionDialog> {
         onPressed: () => Navigator.pop(context),
         child: const Text('Cancel'),
       ),
-      FilledButton(
-        onPressed: _response.text.trim().isEmpty && _fileBytes == null
-            ? null
-            : () => Navigator.pop(
-                context,
-                _SubmissionData(_response.text.trim(), _fileName, _fileBytes),
-              ),
-        child: const Text('Submit'),
+      _DeadlineAction(
+        due: widget.due,
+        builder: (closed) => FilledButton(
+          onPressed:
+              closed || (_response.text.trim().isEmpty && _fileBytes == null)
+              ? null
+              : () => Navigator.pop(
+                  context,
+                  _SubmissionData(_response.text.trim(), _fileName, _fileBytes),
+                ),
+          child: Text(closed ? 'Submissions closed' : 'Submit'),
+        ),
       ),
     ],
   );
@@ -600,7 +660,9 @@ class _SubmissionsDialogState extends State<_SubmissionsDialog> {
                             icon: const Icon(Icons.download),
                             label: const Text('Open attached file'),
                           ),
-                        Text('Submitted: ${row['submitted_at'] ?? ''}'),
+                        Text(
+                          'Submitted: ${_submittedTime(context, row['submitted_at'])}',
+                        ),
                         Text('Grade: ${row['grade'] ?? 'Not reviewed'}'),
                         if (row['feedback'] != null)
                           Text('Feedback: ${row['feedback']}'),
@@ -650,4 +712,49 @@ class _SimpleError extends StatelessWidget {
       TextButton(onPressed: onRetry, child: const Text('Retry')),
     ],
   );
+}
+
+class _DeadlineAction extends StatefulWidget {
+  const _DeadlineAction({required this.due, required this.builder});
+  final DateTime due;
+  final Widget Function(bool closed) builder;
+
+  @override
+  State<_DeadlineAction> createState() => _DeadlineActionState();
+}
+
+class _DeadlineActionState extends State<_DeadlineAction>
+    with WidgetsBindingObserver {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _timer?.cancel();
+    final remaining = widget.due.difference(DateTime.now());
+    final closed = remaining <= Duration.zero;
+    if (!closed) {
+      // Browser timers have a limited maximum delay.
+      const day = Duration(days: 1);
+      _timer = Timer(remaining > day ? day : remaining, () => setState(() {}));
+    }
+    return widget.builder(closed);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _timer?.cancel();
+    super.dispose();
+  }
 }

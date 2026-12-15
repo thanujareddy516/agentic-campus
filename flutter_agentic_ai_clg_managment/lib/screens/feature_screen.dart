@@ -111,9 +111,25 @@ class _RoleDataScreenState extends State<_RoleDataScreen> {
     _data = _load();
   }
 
-  Future<List<Map<String, dynamic>>> _load() {
+  Future<List<Map<String, dynamic>>> _load() async {
     if (widget.page == 'My Students') return widget.service.loadMyStudents();
-    return widget.service.loadMyCourses(widget.role);
+    final courses = await widget.service.loadMyCourses(widget.role);
+    if (widget.role != 'student' || courses.isEmpty) return courses;
+    try {
+      final totals = await widget.service.loadCourseAttendance();
+      for (final course in courses) {
+        final count = totals[course['id']];
+        course['attendance'] = count == null || count.total == 0
+            ? 'Attendance · No completed classes'
+            : 'Attendance ${(100 * count.attended / count.total).round()}% · ${count.attended} of ${count.total} classes';
+      }
+    } catch (_) {
+      // Keep course details available during an attendance service outage.
+      for (final course in courses) {
+        course['attendance'] = 'Attendance unavailable';
+      }
+    }
+    return courses;
   }
 
   @override
@@ -128,7 +144,9 @@ class _RoleDataScreenState extends State<_RoleDataScreen> {
       if (snapshot.hasError) {
         return _ErrorBanner(
           message: _messageFor(snapshot.error!),
-          onRetry: () => setState(() => _data = _load()),
+          onRetry: () => setState(() {
+            _data = _load();
+          }),
           centered: true,
         );
       }
@@ -167,6 +185,17 @@ class _RoleDataScreenState extends State<_RoleDataScreen> {
               ],
             ),
           ),
+          if (widget.role == 'student')
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: () => setState(() {
+                  _data = _load();
+                }),
+                icon: const Icon(Icons.refresh),
+                label: const Text('Refresh attendance'),
+              ),
+            ),
           for (final row in rows)
             Card(
               child: ListTile(
@@ -185,10 +214,26 @@ class _RoleDataScreenState extends State<_RoleDataScreen> {
                       : '${row['code'] ?? ''}  ${row['name'] ?? ''}',
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
-                subtitle: Text(
-                  widget.page == 'My Students'
-                      ? '${row['roll_number'] ?? 'No roll number'}  •  ${_nested(row, 'course', 'code', '')}'
-                      : 'Semester ${row['semester'] ?? 'not set'}  •  ${row['credits'] ?? '?'} credits',
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.page == 'My Students'
+                          ? '${row['roll_number'] ?? 'No roll number'}  •  ${_nested(row, 'course', 'code', '')}'
+                          : 'Semester ${row['semester'] ?? 'not set'}  •  ${row['credits'] ?? '?'} credits',
+                    ),
+                    if (row['attendance'] != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          row['attendance'] as String,
+                          style: const TextStyle(
+                            color: navy,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),

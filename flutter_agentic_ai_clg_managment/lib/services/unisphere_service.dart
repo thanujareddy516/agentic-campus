@@ -462,6 +462,19 @@ class UniSphereService {
         .eq('id', sessionId);
   }
 
+  Future<Map<String, ({int attended, int total})>>
+  loadCourseAttendance() async {
+    if (demoMode) return {};
+    final rows = await client!.rpc('my_course_attendance');
+    return {
+      for (final row in rows)
+        row['course_id'] as String: (
+          attended: row['attended'] as int,
+          total: row['total'] as int,
+        ),
+    };
+  }
+
   Future<List<Map<String, dynamic>>> loadMyAttendance() async {
     final rows = await client!
         .from('attendance_records')

@@ -121,7 +121,12 @@ class AuthGate extends StatelessWidget {
       stream: auth.onAuthStateChange,
       builder: (context, snapshot) {
         final session = snapshot.data?.session ?? auth.currentSession;
-        if (session == null) return const SignInScreen();
+        if (session == null) {
+          return const SignInScreen(
+            url: _supabaseUrl,
+            publicKey: _supabasePublishableKey,
+          );
+        }
         return _ProfileGate(key: ValueKey(session.user.id));
       },
     );

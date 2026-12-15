@@ -300,3 +300,38 @@ test("public sign-ups wait for the Dean's approval", async () => {
   assert.ok((await one("signup", `select count(*)::int from profiles where role = 'teacher'`)) > 0,
     "sees teachers once approved");
 });
+
+test("course attendance counts only the caller's completed sessions", async () => {
+  await db.query(`
+    with sessions as (
+      insert into attendance_sessions(course_id, teacher_id, closed_at)
+      values ($1, $2, now()), ($1, $2, null), ($3, $2, now())
+      returning id, course_id
+    )
+    insert into attendance_records(session_id, student_id, status)
+    select id, $4::uuid, case when course_id = $1 then 'present' else 'absent' end from sessions
+    union all select id, $5::uuid, 'absent' from sessions
+  `, [C1, ids.teacher, C2, ids.student1, ids.student2]);
+  const result = await as("student1", "select course_id, attended::int, total::int from my_course_attendance() order by course_id");
+  assert.deepEqual(result.rows, [
+    { course_id: C1, attended: 1, total: 1 },
+    { course_id: C2, attended: 0, total: 1 },
+  ]);
+  assert.ok((await as("anon", "select * from my_course_attendance()")).error);
+});
+
+test("deadlines reject late answers and edits but permit grading", async () => {
+  const assignment = (await db.query(
+    `insert into assignments(course_id, created_by, title, due_at)
+     values ($1, $2, 'Deadline test', now() + interval '1 day') returning id`,
+    [C1, ids.teacher])).rows[0].id;
+  const submit = `insert into assignment_submissions(assignment_id, response, submitted_at)
+    values ($1, 'Answer', '2000-01-01') returning submitted_at > '2000-01-01' as stamped`;
+  assert.equal(await one("student1", submit, [assignment]), true);
+  await db.query("update assignments set due_at = now() where id = $1", [assignment]);
+  assert.match((await as("student2", submit, [assignment])).error, /deadline has passed/);
+  const edit = "update assignment_submissions set response = 'Late edit' where assignment_id = $1";
+  assert.match((await as("student1", edit, [assignment])).error, /deadline has passed/);
+  const grade = "update assignment_submissions set grade = 80 where assignment_id = $1 returning grade::int";
+  assert.equal(await one("teacher", grade, [assignment]), 80);
+});

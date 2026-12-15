@@ -6,7 +6,9 @@ const navy = Color(0xFF172554);
 const blue = Color(0xFF356AE6);
 
 class SignInScreen extends StatefulWidget {
-  const SignInScreen({super.key});
+  const SignInScreen({super.key, required this.url, required this.publicKey});
+  final String url;
+  final String publicKey;
 
   @override
   State<SignInScreen> createState() => _SignInScreenState();
@@ -27,6 +29,22 @@ class _SignInScreenState extends State<SignInScreen> {
     _error = null;
     _info = null;
   });
+
+  Future<void> _forgotPassword() async {
+    final email = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) =>
+            _ResetPasswordScreen(login: widget, email: _email.text.trim()),
+      ),
+    );
+    if (!mounted || email == null) return;
+    setState(() {
+      _email.text = email;
+      _password.clear();
+      _error = null;
+      _info = 'Password updated. Sign in with your new password.';
+    });
+  }
 
   void _submit() => _signUp ? _createAccount() : _signIn();
 
@@ -199,6 +217,14 @@ class _SignInScreenState extends State<SignInScreen> {
                         ),
                       ),
                     ],
+                    if (!_signUp)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(
+                          onPressed: _loading ? null : _forgotPassword,
+                          child: const Text('Forgot password?'),
+                        ),
+                      ),
                     if (_info != null) ...[
                       const SizedBox(height: 14),
                       Text(
@@ -258,6 +284,200 @@ class _SignInScreenState extends State<SignInScreen> {
   void dispose() {
     _name.dispose();
     _email.dispose();
+    _password.dispose();
+    _confirm.dispose();
+    super.dispose();
+  }
+}
+
+class _ResetPasswordScreen extends StatefulWidget {
+  const _ResetPasswordScreen({required this.login, required this.email});
+  final SignInScreen login;
+  final String email;
+
+  @override
+  State<_ResetPasswordScreen> createState() => _ResetPasswordScreenState();
+}
+
+class _ResetPasswordScreenState extends State<_ResetPasswordScreen> {
+  // Verifying a code creates a session. Keep it separate from the app's AuthGate.
+  late final _client = SupabaseClient(
+    widget.login.url,
+    widget.login.publicKey,
+    authOptions: const AuthClientOptions(
+      authFlowType: AuthFlowType.implicit,
+      autoRefreshToken: false,
+    ),
+  );
+  late final _email = TextEditingController(text: widget.email);
+  final _code = TextEditingController();
+  final _password = TextEditingController();
+  final _confirm = TextEditingController();
+  bool _sent = false;
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _submit() async {
+    if (_busy) return;
+    final email = _email.text.trim();
+    String? problem;
+    if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
+      problem = 'Enter a valid email.';
+    } else if (_sent) {
+      if (_client.auth.currentSession == null && _code.text.trim().isEmpty) {
+        problem = 'Enter the code from your email.';
+      } else if (_password.text.length < 8) {
+        problem = 'Password must be at least 8 characters.';
+      } else if (_password.text != _confirm.text) {
+        problem = 'The passwords do not match.';
+      }
+    }
+    if (problem != null) {
+      setState(() => _error = problem);
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final auth = _client.auth;
+      if (!_sent) {
+        await auth.resetPasswordForEmail(email);
+        if (mounted) setState(() => _sent = true);
+        return;
+      }
+      final password = _password.text;
+      if (auth.currentSession == null) {
+        await auth.verifyOTP(
+          email: email,
+          token: _code.text.trim(),
+          type: OtpType.recovery,
+        );
+      }
+      await auth.updateUser(UserAttributes(password: password));
+      try {
+        await auth.signOut(scope: SignOutScope.local);
+      } catch (_) {
+        // The password changed successfully. This client has no persistent storage.
+      }
+      if (mounted) Navigator.pop(context, email);
+    } on AuthException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Check your connection and try again.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final verified = _sent && _client.auth.currentSession != null;
+    return PopScope(
+      canPop: !_busy,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Reset password')),
+        body: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Icon(Icons.lock_reset, size: 52, color: blue),
+                  const SizedBox(height: 16),
+                  Text(
+                    !_sent
+                        ? 'Enter your university email to request a reset code.'
+                        : verified
+                        ? 'Email verified. Choose a new password.'
+                        : 'If an account exists for ${_email.text.trim()}, check your inbox for a reset code.',
+                  ),
+                  const SizedBox(height: 16),
+                  if (!_sent)
+                    TextField(
+                      controller: _email,
+                      enabled: !_busy,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: const InputDecoration(
+                        labelText: 'Email',
+                        border: OutlineInputBorder(),
+                      ),
+                      onSubmitted: (_) => _submit(),
+                    )
+                  else ...[
+                    if (!verified)
+                      TextField(
+                        controller: _code,
+                        enabled: !_busy,
+                        keyboardType: TextInputType.number,
+                        autofillHints: const [AutofillHints.oneTimeCode],
+                        decoration: const InputDecoration(
+                          labelText: 'Reset code',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                    for (final field in [_password, _confirm]) ...[
+                      const SizedBox(height: 14),
+                      TextField(
+                        controller: field,
+                        enabled: !_busy,
+                        obscureText: true,
+                        autofillHints: const [AutofillHints.newPassword],
+                        decoration: InputDecoration(
+                          labelText: field == _password
+                              ? 'New password'
+                              : 'Confirm password',
+                          helperText: field == _password
+                              ? 'At least 8 characters'
+                              : null,
+                          border: const OutlineInputBorder(),
+                        ),
+                      ),
+                    ],
+                  ],
+                  if (_error != null)
+                    Text(_error!, style: const TextStyle(color: Colors.red)),
+                  const SizedBox(height: 20),
+                  FilledButton(
+                    onPressed: _busy ? null : _submit,
+                    child: Text(
+                      _busy
+                          ? 'Please wait…'
+                          : _sent
+                          ? 'Update password'
+                          : 'Send reset code',
+                    ),
+                  ),
+                  if (_sent && !verified)
+                    TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() {
+                              _sent = false;
+                              _code.clear();
+                              _error = null;
+                            }),
+                      child: const Text('Request another code'),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _client.dispose();
+    _email.dispose();
+    _code.dispose();
     _password.dispose();
     _confirm.dispose();
     super.dispose();

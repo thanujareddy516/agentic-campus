@@ -154,7 +154,7 @@ Every error looks like `{ "error": "message you can show the user" }`.
 | 409 / 410 | The action was already used or cancelled / has expired. The reply includes `action.status`. |
 | 429 | The user has sent 100 messages in the last 24 hours |
 | 502 | Nemotron returned an invalid or unsuccessful response |
-| 503 | Nemotron is busy, unreachable, or its key is not accepted |
+| 503 | Nemotron is busy, unreachable, or its key is not accepted; or the login could not be checked (network problem) |
 | 504 | Nemotron did not respond before the timeout |
 
 ### What the AI can do, by role

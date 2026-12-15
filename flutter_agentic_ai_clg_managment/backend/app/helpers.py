@@ -98,7 +98,9 @@ def find_assignments(caller: Caller, query: str) -> list[dict]:
 
 def find_materials(caller: Caller, query: str) -> list[dict]:
     """Course materials whose title or file name contains the query, or in the course with that code."""
-    q = like_safe(query or "")
+    # "the Unit 3 Normalisation notes" -> "Unit 3 Normalisation" (people add words that aren't in the title)
+    words = re.sub(r"\b(the|my|notes?|slides?|materials?|files?|pdf|document|doc|ppt)\b", " ", query or "", flags=re.I)
+    q = like_safe(" ".join(words.split()))
     cols = "id, title, original_file_name, file_path, course_id, uploaded_by, courses(code, name)"
     if not q:
         return []

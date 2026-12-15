@@ -14,6 +14,7 @@ Two kinds of connection:
 from dataclasses import dataclass
 
 from supabase import Client, create_client
+from supabase_auth.errors import AuthApiError, AuthInvalidJwtError, AuthSessionMissingError
 
 from . import config
 
@@ -67,10 +68,16 @@ def get_caller(authorization: str | None) -> Caller:
     token = authorization[7:].strip()
 
     db = user_client(token)
-    try:
-        user = db.auth.get_user(token).user
-    except Exception:
-        user = None
+    user = None
+    for attempt in range(2):  # a network hiccup gets one retry
+        try:
+            user = db.auth.get_user(token).user
+            break
+        except (AuthApiError, AuthInvalidJwtError, AuthSessionMissingError):
+            break  # Supabase says the login itself is not valid
+        except Exception:
+            if attempt == 1:  # couldn't reach Supabase: don't tell the user their login expired
+                raise ApiError(503, "Couldn't check your login right now. Please try again.") from None
     if user is None:
         raise ApiError(401, "Login expired, please sign in again")
 

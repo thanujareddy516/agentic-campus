@@ -40,6 +40,13 @@ class GuardrailTests(unittest.TestCase):
         self.assertIn("Hi Prof. Rohith", hi)
         self.assertIn("Hi Thanuja", guardrails.greeting_reply("hi", "student", "Thanuja R"))
 
+    def test_remove_actions_need_a_remove_request(self):
+        self.assertFalse(guardrails.asked_to_remove(["Put Akshay in section B for CS301"]))
+        self.assertTrue(guardrails.asked_to_remove(["Remove Himanshu from CS301"]))
+        self.assertTrue(guardrails.asked_to_remove(["CS301", "please drop Akshay"]))  # earlier message counts
+        self.assertTrue(guardrails.asked_to_remove(["Delete my announcement"]))
+        self.assertIn("unenroll_student", guardrails.DESTRUCTIVE_TOOLS)
+
 
 if __name__ == "__main__":
     unittest.main()

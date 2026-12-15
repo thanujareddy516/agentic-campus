@@ -11,9 +11,10 @@ How it works:
 Greetings and thanks also get a fixed reply from our code, so a joke or story
 can't slip through by being labelled a "greeting".
 
-Allowed:   using the app, campus data, help with studies, uploaded study files,
+Allowed:   using the app, campus data, questions about a file uploaded into the chat,
            and kind support for someone who is stressed or upset (never refused).
-Blocked:   movies, music, sports, celebrities, games, news, politics, shopping,
+Blocked:   general study / homework / coding questions (writing code, explaining
+           topics, maths), movies, music, sports, celebrities, games, news, politics, shopping,
            travel, recipes, dating, jokes/stories and other chit-chat
            (kind "off_topic"), and harmful requests (kind "harmful_request").
 """
@@ -25,8 +26,7 @@ ANSWERED_KINDS = [
     "greeting_or_thanks",   # "hi", "thanks"  -> fixed reply from our code
     "wellbeing_support",    # "I'm stressed", "I feel like giving up" -> a kind reply, never refused
     "app_help",             # "how do I apply for leave?", "what can you do?"
-    "study_help",           # explain a topic from a university subject: maths, coding, science...
-    "uploaded_document",    # questions about a file the user uploaded into this chat
+    "uploaded_document",    # questions about a file uploaded into THIS chat (checked in code)
     "need_more_details",    # asking the user for missing details
     "not_possible",         # app-related but not possible (e.g. a student changing grades)
 ]
@@ -36,9 +36,9 @@ ALL_KINDS = ANSWERED_KINDS + BLOCKED_KINDS
 # What each role can ask about, used in the polite refusal.
 _EXAMPLES = {
     "student": "your classes, timetable, courses, assignments, attendance, leave, announcements and messages, "
-               "or help with your studies",
+               "and questions about files you upload",
     "teacher": "your classes, courses, students, assignments, attendance, leave requests, announcements "
-               "and messages, or help preparing study material",
+               "and messages",
     "admin": "courses, accounts, the timetable, attendance, leave, announcements and messages across the campus",
 }
 
@@ -69,3 +69,18 @@ def blocked_reply(kind: str, role: str) -> str | None:
         return (f"Sorry, I can't help with that. I'm the Univerze assistant, so I only help with things in the app: "
                 f"{_EXAMPLES.get(role, _EXAMPLES['student'])}. What would you like to do?")
     return None
+
+
+# Actions that REMOVE something can only be prepared when the user asked to remove
+# something (in this message or their previous one). This stops the AI from
+# swapping in a different, destructive action, e.g. "put Akshay in section B"
+# (which a teacher can't do) turning into "remove Akshay from CS301".
+_REMOVE_WORDS = re.compile(
+    r"\b(remove|removing|delete|deleting|drop|dropping|unenrol\w*|unenroll\w*|kick|take \w+ out|cancel|"
+    r"deactivate|disable|block|suspend|close|erase|get rid)\b", re.I)
+DESTRUCTIVE_TOOLS = {"unenroll_student", "delete_assignment", "delete_announcement", "delete_course_material",
+                     "remove_timetable_class", "close_attendance_session"}
+
+
+def asked_to_remove(user_messages: list[str]) -> bool:
+    return any(_REMOVE_WORDS.search(m or "") for m in user_messages)

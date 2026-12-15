@@ -23,8 +23,8 @@ from .helpers import clean_text, find_assignments, find_enrolled_students, find_
 def screens_for(role: str) -> list[str]:
     """The same screens as the app's side menu for this role (lib/main.dart)."""
     return [s for s, roles in [
-        ("AI Assistant", "sta"), ("My Courses", "sta"), ("My Students", "t"), ("Timetable", "sta"),
-        ("Manage Timetable", "ta"), ("Attendance", "sa"), ("Announcements", "sta"),
+        ("AI Assistant", "sta"), ("Overview", "sta"), ("My Courses", "sta"), ("My Students", "t"), ("Timetable", "sta"),
+        ("Manage Timetable", "ta"), ("Attendance", "sta"), ("Announcements", "sta"),
         ("Coursework", "sta"), ("Apply for Leave", "s"), ("Leave", "sta"),
         ("Messages", "sta"), ("Profile", "sta"), ("Manage Accounts", "a"),
     ] if role[0] in roles]

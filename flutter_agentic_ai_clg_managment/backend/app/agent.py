@@ -19,7 +19,7 @@ from .actions import ActionProblem
 from .app_controls import APP_TOOLS
 from .database import ApiError, Caller, service_client
 from .documents import documents_for_prompt
-from .guardrails import ALL_KINDS, blocked_reply, greeting_reply
+from .guardrails import ALL_KINDS, DESTRUCTIVE_TOOLS, asked_to_remove, blocked_reply, greeting_reply
 from .helpers import is_uuid
 from .model import ModelServiceError, call_model
 from .prompt import system_prompt
@@ -41,13 +41,14 @@ NO_LOOKUP_SPEC = {
         "name": NO_LOOKUP,
         "description": (
             "Call this only when no campus data lookup and no app control is needed, and say what KIND of message "
-            "it is. Use kind 'off_topic' for anything not about Univerze or university studies (movies, music, "
-            "sports, celebrities, games, news, politics, shopping, travel, food, dating, jokes, stories, chit-chat), "
+            "it is. Use kind 'off_topic' for anything not about using Univerze or its campus data: general study, "
+            "homework or coding questions (write code, explain a topic, solve maths, essays, definitions), movies, "
+            "music, sports, celebrities, games, news, politics, shopping, travel, food, dating, jokes, stories, chit-chat. "
             "and 'harmful_request' for harmful requests. Use 'wellbeing_support' when the user is stressed, sad, "
             "anxious, lonely or upset, or mentions self-harm (never 'off_topic' or 'harmful_request' for these). "
             "'greeting_or_thanks' is ONLY for a bare greeting, thanks or bye: a message that asks for anything "
-            "(a joke, story, plan, opinion) is never a greeting. Use 'study_help' for ANY question from a school or "
-            "university subject, however short: a calculation ('15% of 240'), a formula, a definition, code, science. "
+            "(a joke, story, plan, opinion) is never a greeting. 'app_help' is ONLY for how to use Univerze. "
+            "'uploaded_document' is ONLY for questions about a file uploaded into this chat. "
             "Never use it to go to a "
             "screen, upload or open a file (use open_screen / the upload and open tools), or for questions about "
             "the user's classes, timetable, courses, assignments, attendance, announcements, leave, messages or people."
@@ -194,6 +195,9 @@ def chat(caller: Caller, message, conversation_id) -> dict:
                 kind = args.get("kind")
                 fixed = blocked_reply(kind, caller.role)
                 meta = {"tools_used": tools_used, "guardrail": kind}
+                if not fixed and kind == "uploaded_document" and not docs:
+                    # No file in this chat, so it's really a general question: block it.
+                    fixed, meta = blocked_reply("off_topic", caller.role), {"tools_used": tools_used, "guardrail": "off_topic"}
                 if not fixed and kind == "greeting_or_thanks" and not tools_used:
                     fixed = greeting_reply(text, caller.role, caller.profile.get("full_name"))
                     meta = {"tools_used": tools_used}
@@ -222,6 +226,12 @@ def chat(caller: Caller, message, conversation_id) -> dict:
                                  {"tools_used": tools_used, "app_action": app_action.get("type")})
                     return {"conversation_id": conversation_id, "reply": answer, "tools_used": tools_used,
                             "pending_action": None, "app_action": app_action}
+
+            elif name in DESTRUCTIVE_TOOLS and not asked_to_remove(
+                    [text] + [m["content"] for m in history if m["role"] == "user"][-1:]):
+                # GUARDRAIL: never swap in a remove/delete the user didn't ask for.
+                result = {"error": "The user did not ask to remove or delete anything, so don't do that. If they "
+                          "asked for something their role can't do, say so plainly and who can do it."}
 
             elif name in ACTION_TOOLS:
                 # An action: prepare it, save it as pending, and stop to ask for Confirm.

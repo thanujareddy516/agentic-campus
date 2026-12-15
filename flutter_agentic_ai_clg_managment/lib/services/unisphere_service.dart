@@ -124,6 +124,35 @@ class UniSphereService {
     return rows.map((row) => Map<String, dynamic>.from(row)).toList();
   }
 
+  Future<List<Map<String, dynamic>>> loadCourseDepartments() async {
+    if (demoMode) return [];
+    return await client!.from('departments').select('id,code,name').order('name');
+  }
+
+  Future<void> createCourse({
+    required String code,
+    required String name,
+    required int credits,
+    int? semester,
+    String? departmentId,
+  }) async {
+    await client!.from('courses').insert({
+      'code': code,
+      'name': name,
+      'credits': credits,
+      'semester': semester,
+      'department_id': departmentId,
+      'created_by': userId,
+    });
+  }
+
+  Future<void> deleteCourse(String id) async {
+    final removed = await client!.from('courses').delete().eq('id', id).select('id');
+    if (removed.isEmpty) {
+      throw StateError('Course no longer exists or deletion is not allowed.');
+    }
+  }
+
   Future<List<Map<String, dynamic>>> loadMyCourses(String role) async {
     if (demoMode) return [];
     if (role == 'admin') {
@@ -158,7 +187,7 @@ class UniSphereService {
     if (ids.isEmpty) return [];
     final courses = await client!
         .from('courses')
-        .select('id,code,name,credits,semester')
+        .select(role == 'teacher' ? 'id,code,name,credits,semester,created_by' : 'id,code,name,credits,semester')
         .inFilter('id', ids)
         .order('code', ascending: true);
     return courses.map((row) => Map<String, dynamic>.from(row)).toList();

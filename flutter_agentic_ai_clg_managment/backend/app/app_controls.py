@@ -25,7 +25,7 @@ def screens_for(role: str) -> list[str]:
     return [s for s, roles in [
         ("AI Assistant", "sta"), ("My Courses", "sta"), ("My Students", "t"), ("Timetable", "sta"),
         ("Manage Timetable", "ta"), ("Attendance", "sa"), ("Announcements", "sta"),
-        ("Create Announcement", "ta"), ("Coursework", "sta"), ("Apply for Leave", "s"), ("Leave", "sta"),
+        ("Coursework", "sta"), ("Apply for Leave", "s"), ("Leave", "sta"),
         ("Messages", "sta"), ("Profile", "sta"), ("Manage Accounts", "a"),
     ] if role[0] in roles]
 

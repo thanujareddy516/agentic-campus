@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../attendance/attendance_screen.dart';
 import '../services/unisphere_service.dart';
+import 'course_action.dart';
 import 'coursework_screen.dart';
 import 'role_course_screens.dart';
 import 'timetable_editor_screen.dart';
@@ -70,12 +71,6 @@ class FeatureScreen extends StatelessWidget {
         service: service,
       );
     }
-    if (page == 'Create Announcement') {
-      return _AnnouncementForm(
-        service: service,
-        role: profile['role']?.toString() ?? 'teacher',
-      );
-    }
     if (page == 'Apply for Leave') {
       return _LeaveForm(service: service);
     }
@@ -129,6 +124,10 @@ class _RoleDataScreenState extends State<_RoleDataScreen> {
     _data = _load();
   }
 
+  void _refreshCourses() => setState(() {
+    _data = _load();
+  });
+
   Future<List<Map<String, dynamic>>> _load() async {
     if (widget.page == 'My Students') return widget.service.loadMyStudents();
     final courses = await widget.service.loadMyCourses(widget.role);
@@ -169,7 +168,7 @@ class _RoleDataScreenState extends State<_RoleDataScreen> {
         );
       }
       final rows = snapshot.data ?? [];
-      if (rows.isEmpty) {
+      if (rows.isEmpty && widget.role != 'teacher') {
         return _EmptyState(
           title: 'Nothing to show yet',
           message: widget.page == 'My Students'
@@ -187,7 +186,7 @@ class _RoleDataScreenState extends State<_RoleDataScreen> {
               children: [
                 Text(
                   widget.role == 'teacher'
-                      ? 'Courses assigned to your teaching timetable.'
+                      ? 'Courses you created or teach.'
                       : 'Courses in your active enrollments.',
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -196,6 +195,10 @@ class _RoleDataScreenState extends State<_RoleDataScreen> {
               ],
             ),
           ),
+          if (widget.role == 'teacher')
+            CourseAction(service: widget.service, onChanged: _refreshCourses),
+          if (rows.isEmpty)
+            const Text('No courses yet. Add your first course above.'),
           if (widget.role == 'student')
             Align(
               alignment: Alignment.centerRight,
@@ -211,6 +214,15 @@ class _RoleDataScreenState extends State<_RoleDataScreen> {
             rows,
             (row) => Card(
               child: ListTile(
+                trailing:
+                    widget.role == 'teacher' &&
+                        row['created_by'] == widget.service.userId
+                    ? CourseAction(
+                        service: widget.service,
+                        course: row,
+                        onChanged: _refreshCourses,
+                      )
+                    : null,
                 leading: CircleAvatar(
                   backgroundColor: Theme.of(context)
                       .colorScheme
@@ -296,7 +308,7 @@ class _AnnouncementFormState extends State<_AnnouncementForm> {
         body: _body.text.trim(),
         courseId: _courseId,
       );
-      if (mounted) setState(() => _message = 'Announcement published.');
+      if (mounted) Navigator.pop(context, true);
     } catch (error) {
       if (mounted) setState(() => _message = _messageFor(error));
     } finally {
@@ -305,70 +317,109 @@ class _AnnouncementFormState extends State<_AnnouncementForm> {
   }
 
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(22),
-    children: [
-      Text(
-        'Choose a course to notify its students, or choose Everyone.',
-        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
-      ),
-      const SizedBox(height: 18),
-      TextField(
-        controller: _title,
-        decoration: const InputDecoration(
-          labelText: 'Title',
-          border: OutlineInputBorder(),
-        ),
-      ),
-      const SizedBox(height: 12),
-      TextField(
-        controller: _body,
-        minLines: 4,
-        maxLines: 8,
-        decoration: const InputDecoration(
-          labelText: 'Announcement',
-          border: OutlineInputBorder(),
-          alignLabelWithHint: true,
-        ),
-      ),
-      const SizedBox(height: 12),
-      FutureBuilder<List<Map<String, dynamic>>>(
-        future: _courses,
-        builder: (context, snapshot) {
-          final courses = snapshot.data ?? [];
-          return DropdownButtonFormField<String?>(
-            initialValue: _courseId,
-            decoration: const InputDecoration(
-              labelText: 'Audience',
-              border: OutlineInputBorder(),
-            ),
-            items: [
-              const DropdownMenuItem<String?>(
-                value: null,
-                child: Text('Everyone'),
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_saving,
+    child: AlertDialog(
+      title: const Text('Add announcement'),
+      scrollable: true,
+      content: SizedBox(
+        width: 460,
+        child: AbsorbPointer(
+          absorbing: _saving,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Choose a course to notify its students, or choose Everyone.',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
-              for (final course in courses)
-                DropdownMenuItem<String?>(
-                  value: course['id']?.toString(),
-                  child: Text('${course['code']} — ${course['name']}'),
+              const SizedBox(height: 18),
+              TextField(
+                controller: _title,
+                decoration: const InputDecoration(
+                  labelText: 'Title',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _body,
+                minLines: 4,
+                maxLines: 8,
+                decoration: const InputDecoration(
+                  labelText: 'Announcement',
+                  border: OutlineInputBorder(),
+                  alignLabelWithHint: true,
+                ),
+              ),
+              const SizedBox(height: 12),
+              FutureBuilder<List<Map<String, dynamic>>>(
+                future: _courses,
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return TextButton(
+                      onPressed: () => setState(() {
+                        _courses = widget.service.loadMyCourses(widget.role);
+                      }),
+                      child: const Text('Retry loading courses'),
+                    );
+                  }
+                  if (!snapshot.hasData) return const LinearProgressIndicator();
+                  final courses = snapshot.data!;
+                  return DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    initialValue: _courseId ?? '',
+                    decoration: const InputDecoration(
+                      labelText: 'Audience',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: [
+                      const DropdownMenuItem<String>(
+                        value: '',
+                        child: Text('Everyone'),
+                      ),
+                      for (final course in courses)
+                        DropdownMenuItem<String>(
+                          value: course['id']?.toString(),
+                          child: Text('${course['code']} — ${course['name']}'),
+                        ),
+                    ],
+                    onChanged: (value) =>
+                        setState(() => _courseId = value == '' ? null : value),
+                  );
+                },
+              ),
+              if (_message != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(
+                    _message!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
                 ),
             ],
-            onChanged: (value) => setState(() => _courseId = value),
-          );
-        },
-      ),
-      const SizedBox(height: 14),
-      FilledButton.icon(
-        onPressed: _saving ? null : _save,
-        icon: const Icon(Icons.campaign_outlined),
-        label: Text(_saving ? 'Publishing…' : 'Publish announcement'),
-      ),
-      if (_message != null)
-        Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: Text(_message!),
+          ),
         ),
-    ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FutureBuilder<List<Map<String, dynamic>>>(
+          future: _courses,
+          builder: (context, snapshot) => FilledButton.icon(
+            onPressed: _saving || !snapshot.hasData ? null : _save,
+            icon: const Icon(Icons.campaign_outlined),
+            label: Text(_saving ? 'Publishing…' : 'Publish announcement'),
+          ),
+        ),
+      ],
+    ),
   );
 
   @override
@@ -1715,7 +1766,24 @@ class _DataScreenState extends State<_DataScreen> {
     }
   }
 
-  void _reload() => setState(() => _data = _load());
+  void _reload() => setState(() {
+    _data = _load();
+  });
+
+  Future<void> _addAnnouncement() async {
+    final published = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _AnnouncementForm(
+        service: widget.service,
+        role: widget.profile['role'] as String,
+      ),
+    );
+    if (!mounted || published != true) return;
+    _reload();
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Announcement published.')));
+  }
 
   Future<void> _changeLeaveRequest(
     Map<String, dynamic> row,
@@ -1884,7 +1952,9 @@ class _DataScreenState extends State<_DataScreen> {
           );
         }
         final rows = snapshot.data ?? [];
-        if (rows.isEmpty && widget.page != 'Messages') {
+        if (rows.isEmpty &&
+            widget.page != 'Messages' &&
+            widget.page != 'Announcements') {
           return _EmptyState(
             title: 'Nothing to show yet',
             message: _emptyMessage(),
@@ -1965,6 +2035,19 @@ class _DataScreenState extends State<_DataScreen> {
   Widget _announcements(List<Map<String, dynamic>> rows) => ListView(
     padding: const EdgeInsets.all(18),
     children: [
+      if (!widget.service.demoMode &&
+          (widget.profile['role'] == 'teacher' ||
+              widget.profile['role'] == 'admin'))
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: FilledButton.icon(
+            onPressed: _addAnnouncement,
+            icon: const Icon(Icons.add),
+            label: const Text('Add announcement'),
+          ),
+        ),
+      if (rows.isEmpty)
+        _EmptyState(title: 'No announcements yet', message: _emptyMessage()),
       ...staggeredWidgets(
         rows,
         (row) => Card(

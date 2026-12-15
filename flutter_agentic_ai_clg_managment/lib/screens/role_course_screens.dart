@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../services/unisphere_service.dart';
+import 'course_action.dart';
 import '../widgets/motion.dart';
 
 class TeacherStudentsScreen extends StatefulWidget {
@@ -133,22 +134,29 @@ class _AdminCourseSectionsScreenState extends State<AdminCourseSectionsScreen> {
           return _LoadError(onRetry: () => setState(_reload));
         }
         final courses = snapshot.data ?? [];
-        if (courses.isEmpty) {
-          return const _EmptyMessage(
-            title: 'No courses yet',
-            message: 'Create courses before organizing student sections.',
-          );
-        }
         return ListView(
           padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
           children: [
             const _Heading(
               subtitle: 'Open a course to review its roster and set sections.',
             ),
+            CourseAction(
+              service: widget.service,
+              onChanged: () => setState(_reload),
+            ),
+            if (courses.isEmpty)
+              const Text('No courses yet. Add your first course above.'),
             ...staggeredWidgets(
               courses,
-              (course) =>
-                  _CourseCard(course: course, onEditSection: _editSection),
+              (course) => _CourseCard(
+                course: course,
+                onEditSection: _editSection,
+                deleteAction: CourseAction(
+                  service: widget.service,
+                  course: course,
+                  onChanged: () => setState(_reload),
+                ),
+              ),
             ),
           ],
         );
@@ -158,7 +166,13 @@ class _AdminCourseSectionsScreenState extends State<AdminCourseSectionsScreen> {
 }
 
 class _CourseCard extends StatelessWidget {
-  const _CourseCard({required this.course, required this.onEditSection});
+  const _CourseCard({
+    required this.course,
+    required this.onEditSection,
+    this.deleteAction,
+  });
+
+  final Widget? deleteAction;
 
   final Map<String, dynamic> course;
   final Future<void> Function(Map<String, dynamic> student)? onEditSection;
@@ -186,6 +200,8 @@ class _CourseCard extends StatelessWidget {
         ),
         subtitle: Text('${students.length} enrolled'),
         children: [
+          if (deleteAction != null)
+            Align(alignment: Alignment.centerRight, child: deleteAction),
           if (students.isEmpty)
             const ListTile(title: Text('No students are enrolled yet.')),
           for (final section in sections.entries) ...[

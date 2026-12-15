@@ -103,7 +103,7 @@ check((used(r, "get_materials") or used(r, "get_my_courses"))
 
 print("\n== Teacher: the agent operates the app and prepares changes")
 r = ask("teacher", "take me to create announcement")
-check(opens(r, "Create Announcement"), "teacher opens Create Announcement", r)
+check(opens(r, "Announcements"), "teacher opens Announcements to post", r)
 r = ask("teacher", "open manage timetable")
 check(opens(r, "Manage Timetable"), "teacher opens Manage Timetable", r)
 r = ask("teacher", "start attendance for CS301")

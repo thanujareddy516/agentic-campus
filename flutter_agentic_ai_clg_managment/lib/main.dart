@@ -622,9 +622,6 @@ class _UniSphereHomeState extends State<UniSphereHome> {
       if (role == 'student' || role == 'teacher' || role == 'admin')
         'Attendance',
       'Announcements',
-      if ((role == 'teacher' || role == 'admin') &&
-          widget.service.client != null)
-        'Create Announcement',
       'Coursework',
       if (role == 'student') 'Apply for Leave',
       'Leave',
@@ -1387,8 +1384,6 @@ IconData _iconFor(String item) {
       return Icons.menu_book_outlined;
     case 'My Students':
       return Icons.groups_outlined;
-    case 'Create Announcement':
-      return Icons.campaign_outlined;
     case 'Create Timetable':
     case 'Manage Timetable':
       return Icons.edit_calendar_outlined;

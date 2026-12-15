@@ -356,9 +356,9 @@ test("teachers can create courses and then teach them; students cannot", async (
   assert.ok(!(await as("teacher", `insert into assignments (course_id, title, due_at) values ($1, 'HW1', now() + interval '7 days')`,
     [id])).error, "can post an assignment");
 
-  // Teachers still cannot change or delete a course, but can enrol students in their own.
+  // Teachers cannot rename courses or delete courses assigned by someone else.
   assert.equal((await as("teacher", `update courses set name = 'Renamed' where id = $1 returning id`, [id])).rows.length, 0);
-  assert.equal((await as("teacher", `delete from courses where id = $1 returning id`, [id])).rows.length, 0);
+  assert.equal((await as("teacher", `delete from courses where id = $1 returning id`, [C1])).rows.length, 0);
   assert.ok(!(await as("teacher", `insert into student_enrollments (student_id, course_id) values ($1, $2)`, [ids.student1, id])).error,
     "teachers can enrol students in a course they created");
 
@@ -392,4 +392,15 @@ test("teachers can remove and add students only in courses they teach", async ()
   assert.equal(await one("teacher", `select count(*)::int from profiles where id = $1`, [ids.student2]), 1);
   // Students still cannot see each other.
   assert.equal(await one("student1", `select count(*)::int from profiles where id = $1`, [ids.student2]), 0);
+});
+
+test("only the creator teacher or Dean can delete a course", async () => {
+  const add = "insert into courses (code, name) values ($1, 'Disposable course') returning code";
+  assert.equal(await one("teacher", add, ["DEL1"]), "DEL1");
+  assert.equal(await one("admin", add, ["DEL2"]), "DEL2");
+  const remove = "delete from courses where code = $1 returning code";
+  assert.equal((await as("student1", remove, ["DEL1"])).rows.length, 0);
+  assert.equal((await as("teacher", remove, ["DEL2"])).rows.length, 0);
+  assert.equal(await one("teacher", remove, ["DEL1"]), "DEL1");
+  assert.equal(await one("admin", remove, ["DEL2"]), "DEL2");
 });

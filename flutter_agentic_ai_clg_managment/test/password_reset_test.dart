@@ -1,5 +1,4 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_agentic_ai_clg_managment/screens/sign_in_screen.dart';
 
@@ -20,7 +19,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Enter a valid email.'), findsOneWidget);
       await tester.pageBack();
-      await tester.pumpAndSettle();
+      // The login animation repeats, so only advance the route transition.
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
       expect(find.text('Sign in'), findsOneWidget);
     },
   );

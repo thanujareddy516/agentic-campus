@@ -12,6 +12,7 @@ import android.bluetooth.BluetoothGattServerCallback
 import android.bluetooth.BluetoothGattService
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.le.AdvertiseCallback
 import android.bluetooth.le.AdvertiseData
 import android.bluetooth.le.AdvertiseSettings
@@ -20,6 +21,7 @@ import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.pm.PackageManager
+import android.content.Intent
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -49,6 +51,7 @@ class BleLab(private val activity: Activity, private val channel: MethodChannel)
         val TEACHER_SVC: UUID = UUID.fromString("a71c5e10-0000-4000-8000-00805f9b34fb")
         val CHECKIN_CHAR: UUID = UUID.fromString("a71c5e11-0000-4000-8000-00805f9b34fb")
         const val PERM_REQUEST = 4711
+        const val ENABLE_REQUEST = 4712
     }
 
     private val manager = activity.getSystemService(BluetoothManager::class.java)
@@ -60,6 +63,7 @@ class BleLab(private val activity: Activity, private val channel: MethodChannel)
     private var gatt: BluetoothGatt? = null
     private val pendingActions = mutableListOf<() -> Unit>()
     private var permissionRequestInFlight = false
+    private var pendingReadyResult: MethodChannel.Result? = null
 
     init {
         channel.setMethodCallHandler(this)
@@ -112,12 +116,51 @@ class BleLab(private val activity: Activity, private val channel: MethodChannel)
         results.all { it == PackageManager.PERMISSION_GRANTED }) {
         actions.forEach { it() }
     } else {
+        pendingReadyResult?.success(false)
+        pendingReadyResult = null
         log("Bluetooth permission denied")
     }
 }
 
+    fun onActivityResult(requestCode: Int, resultCode: Int) {
+        if (requestCode != ENABLE_REQUEST) return
+        val readyResult = pendingReadyResult ?: return
+        pendingReadyResult = null
+        readyResult.success(
+            resultCode == Activity.RESULT_OK && manager.adapter?.isEnabled == true
+        )
+    }
+
+    private fun ensureBluetoothReady(result: MethodChannel.Result) {
+        if (pendingReadyResult != null) {
+            result.error("busy", "Bluetooth request already in progress", null)
+            return
+        }
+        pendingReadyResult = result
+        withPerms {
+            val adapter = manager.adapter
+            if (adapter == null) {
+                pendingReadyResult = null
+                result.error("unsupported", "This phone does not support Bluetooth", null)
+            } else if (adapter.isEnabled) {
+                pendingReadyResult = null
+                result.success(true)
+            } else {
+                try {
+                    activity.startActivityForResult(
+                        Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), ENABLE_REQUEST
+                    )
+                } catch (error: Exception) {
+                    pendingReadyResult = null
+                    result.error("unavailable", "Could not open Bluetooth prompt", error.message)
+                }
+            }
+        }
+    }
+
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
+            "ensureBluetoothReady" -> ensureBluetoothReady(result)
             "startPeripheral" -> {
                 val tokenUuid = call.argument<String>("tokenUuid")
                 val fixedSvc = call.argument<Boolean>("fixedSvc") ?: true

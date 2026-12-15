@@ -1,5 +1,4 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_agentic_ai_clg_managment/screens/assignments_screen.dart';
 import 'package:flutter_agentic_ai_clg_managment/services/unisphere_service.dart';

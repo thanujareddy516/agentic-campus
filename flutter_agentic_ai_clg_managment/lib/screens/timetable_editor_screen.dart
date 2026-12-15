@@ -1,6 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../services/unisphere_service.dart';
+import '../widgets/motion.dart';
 
 class TimetableEditorScreen extends StatefulWidget {
   const TimetableEditorScreen({
@@ -177,22 +178,25 @@ class _TimetableEditorScreenState extends State<TimetableEditorScreen> {
       const SizedBox(height: 12),
       const Text(
         'Current timetable',
-        style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+        style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
       ),
       FutureBuilder<List<Map<String, dynamic>>>(
         future: _entries,
         builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting)
+          if (snapshot.connectionState == ConnectionState.waiting) {
             return const LinearProgressIndicator();
-          if (snapshot.hasError)
+          }
+          if (snapshot.hasError) {
             return Text('Could not load timetable: ${snapshot.error}');
+          }
           final rows = snapshot.data ?? [];
-          if (rows.isEmpty)
+          if (rows.isEmpty) {
             return const Padding(
               padding: EdgeInsets.all(14),
               child: Text('No timetable entries are available.'),
             );
-          return Column(children: [for (final row in rows) _entryCard(row)]);
+          }
+          return Column(children: staggeredWidgets(rows, _entryCard));
         },
       ),
     ],
@@ -208,23 +212,25 @@ class _TimetableEditorScreenState extends State<TimetableEditorScreen> {
             _editingId == null
                 ? 'Create a timetable entry'
                 : 'Edit timetable entry',
-            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            style: const TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 12),
           FutureBuilder<List<Map<String, dynamic>>>(
             future: _courses,
             builder: (context, snapshot) {
-              if (snapshot.hasError)
+              if (snapshot.hasError) {
                 return Text('Could not load courses: ${snapshot.error}');
+              }
               if (!snapshot.hasData) return const LinearProgressIndicator();
               final courses = snapshot.data!;
-              if (courses.isEmpty)
+              if (courses.isEmpty) {
                 return const Text(
                   'No courses are assigned. Ask the Dean to add the first timetable entry.',
                 );
+              }
               _courseId ??= courses.first['id'].toString();
               return DropdownButtonFormField<String>(
-                value: _courseId,
+                initialValue: _courseId,
                 decoration: const InputDecoration(labelText: 'Course'),
                 items: [
                   for (final course in courses)
@@ -242,17 +248,19 @@ class _TimetableEditorScreenState extends State<TimetableEditorScreen> {
             FutureBuilder<List<Map<String, dynamic>>>(
               future: _teachers,
               builder: (context, snapshot) {
-                if (snapshot.hasError)
+                if (snapshot.hasError) {
                   return Text('Could not load teachers: ${snapshot.error}');
+                }
                 if (!snapshot.hasData) return const LinearProgressIndicator();
                 final teachers = snapshot.data!;
-                if (teachers.isEmpty)
+                if (teachers.isEmpty) {
                   return const Text(
                     'No active teacher accounts are available.',
                   );
+                }
                 _teacherId ??= teachers.first['id'].toString();
                 return DropdownButtonFormField<String>(
-                  value: _teacherId,
+                  initialValue: _teacherId,
                   decoration: const InputDecoration(labelText: 'Teacher'),
                   items: [
                     for (final teacher in teachers)
@@ -270,7 +278,7 @@ class _TimetableEditorScreenState extends State<TimetableEditorScreen> {
           ],
           const SizedBox(height: 8),
           DropdownButtonFormField<int>(
-            value: _day,
+            initialValue: _day,
             decoration: const InputDecoration(labelText: 'Day'),
             items: [
               for (var i = 0; i < _days.length; i++)
@@ -282,12 +290,13 @@ class _TimetableEditorScreenState extends State<TimetableEditorScreen> {
           FutureBuilder<List<Map<String, dynamic>>>(
             future: _classrooms,
             builder: (context, snapshot) {
-              if (snapshot.hasError)
+              if (snapshot.hasError) {
                 return Text('Could not load rooms: ${snapshot.error}');
+              }
               if (!snapshot.hasData) return const LinearProgressIndicator();
               final rooms = snapshot.data!;
               return DropdownButtonFormField<String?>(
-                value: _classroomId,
+                initialValue: _classroomId,
                 decoration: const InputDecoration(labelText: 'Room (optional)'),
                 items: [
                   const DropdownMenuItem<String?>(

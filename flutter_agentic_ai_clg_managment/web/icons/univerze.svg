@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="u" x1="96" y1="126" x2="386" y2="410" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#1682ee"/><stop offset=".56" stop-color="#3428bb"/><stop offset="1" stop-color="#04b8a5"/>
+    </linearGradient>
+    <linearGradient id="cap" x1="112" y1="70" x2="398" y2="179" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#12388f"/><stop offset="1" stop-color="#3925ae"/>
+    </linearGradient>
+    <linearGradient id="orbit" x1="64" y1="302" x2="454" y2="224" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#1475e8"/><stop offset="1" stop-color="#08c4ad"/>
+    </linearGradient>
+  </defs>
+  <path d="M130 183h74v124c0 77 104 77 104 0V183h74v138c0 143-252 143-252 0z" fill="url(#u)"/>
+  <path d="m125 112 129-42 129 42-129 48z" fill="url(#cap)"/>
+  <path d="M166 132q88 36 176 0v25q-88 38-176 0z" fill="#242f9d"/>
+  <path d="M378 113v50" fill="none" stroke="#32259f" stroke-width="8" stroke-linecap="round"/>
+  <circle cx="378" cy="170" r="9" fill="#32259f"/>
+  <path d="M50 340c98 63 250-52 406-105" fill="none" stroke="url(#orbit)" stroke-width="10" stroke-linecap="round"/>
+  <path d="m455 174 5 10 10 5-10 5-5 10-5-10-10-5 10-5z" fill="#08b5a4"/>
+</svg>

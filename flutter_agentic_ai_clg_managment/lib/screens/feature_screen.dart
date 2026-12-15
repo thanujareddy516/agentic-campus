@@ -1,6 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:file_picker/file_picker.dart';
 // ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -8,8 +10,8 @@ import '../attendance/attendance_screen.dart';
 import '../services/unisphere_service.dart';
 import 'coursework_screen.dart';
 import 'role_course_screens.dart';
-import 'sign_in_screen.dart';
 import 'timetable_editor_screen.dart';
+import '../widgets/motion.dart';
 
 class FeatureScreen extends StatelessWidget {
   const FeatureScreen({
@@ -17,6 +19,8 @@ class FeatureScreen extends StatelessWidget {
     required this.profile,
     required this.service,
     this.onNavigate,
+    this.assistantComposerTourKey,
+    this.attendanceActionTourKey,
     super.key,
   });
 
@@ -26,21 +30,31 @@ class FeatureScreen extends StatelessWidget {
 
   /// Lets the AI agent open another screen (e.g. "go to attendance").
   final ValueChanged<String>? onNavigate;
+  final GlobalKey? assistantComposerTourKey;
+  final GlobalKey? attendanceActionTourKey;
 
   @override
   Widget build(BuildContext context) {
+    return PageEntrance(
+      key: ValueKey('feature-page-$page'),
+      child: _buildPage(context),
+    );
+  }
+
+  Widget _buildPage(BuildContext context) {
     if (page == 'AI Assistant') {
       if (service.apiBaseUrl.isEmpty) {
         return const _NoticeScreen(
           icon: Icons.cloud_off_outlined,
           title: 'AI assistant is paused',
-          message: 'The other UniSphere screens can use Supabase directly. Add BACKEND_URL when the AI service is ready.',
+          message: 'The other Univerze screens can use Supabase directly. Add BACKEND_URL when the AI service is ready.',
         );
       }
       return AiAssistantScreen(
         service: service,
         role: profile['role']?.toString() ?? 'student',
         onNavigate: onNavigate,
+        composerTourKey: assistantComposerTourKey,
       );
     }
     if (page == 'My Students') {
@@ -75,7 +89,11 @@ class FeatureScreen extends StatelessWidget {
       return CourseworkScreen(profile: profile, service: service);
     }
     if (page == 'Attendance') {
-      return AttendanceScreen(profile: profile, service: service);
+      return AttendanceScreen(
+        profile: profile,
+        service: service,
+        actionTourKey: attendanceActionTourKey,
+      );
     }
     if (page == 'Unsupported') {
       return const _NoticeScreen(
@@ -168,19 +186,12 @@ class _RoleDataScreenState extends State<_RoleDataScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  widget.role == 'teacher' ? 'Courses I Teach' : 'My Courses',
-                  style: const TextStyle(
-                    fontSize: 24,
-                    color: navy,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
                   widget.role == 'teacher'
                       ? 'Courses assigned to your teaching timetable.'
                       : 'Courses in your active enrollments.',
-                  style: TextStyle(color: Colors.blueGrey.shade700),
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ],
             ),
@@ -196,16 +207,19 @@ class _RoleDataScreenState extends State<_RoleDataScreen> {
                 label: const Text('Refresh attendance'),
               ),
             ),
-          for (final row in rows)
-            Card(
+          ...staggeredWidgets(
+            rows,
+            (row) => Card(
               child: ListTile(
                 leading: CircleAvatar(
-                  backgroundColor: const Color(0xFFEAF0FF),
+                  backgroundColor: Theme.of(context)
+                      .colorScheme
+                      .primaryContainer,
                   child: Icon(
                     widget.page == 'My Students'
                         ? Icons.person_outline
                         : Icons.menu_book,
-                    color: blue,
+                    color: Theme.of(context).colorScheme.primary,
                   ),
                 ),
                 title: Text(
@@ -227,8 +241,8 @@ class _RoleDataScreenState extends State<_RoleDataScreen> {
                         padding: const EdgeInsets.only(top: 6),
                         child: Text(
                           row['attendance'] as String,
-                          style: const TextStyle(
-                            color: navy,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.primary,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -237,6 +251,7 @@ class _RoleDataScreenState extends State<_RoleDataScreen> {
                 ),
               ),
             ),
+          ),
         ],
       );
     },
@@ -293,18 +308,9 @@ class _AnnouncementFormState extends State<_AnnouncementForm> {
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.all(22),
     children: [
-      const Text(
-        'Create an announcement',
-        style: TextStyle(
-          fontSize: 22,
-          fontWeight: FontWeight.bold,
-          color: navy,
-        ),
-      ),
-      const SizedBox(height: 8),
-      const Text(
+      Text(
         'Choose a course to notify its students, or choose Everyone.',
-        style: TextStyle(color: Colors.blueGrey),
+        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
       ),
       const SizedBox(height: 18),
       TextField(
@@ -385,16 +391,50 @@ class _LeaveFormState extends State<_LeaveForm> {
   final _from = TextEditingController();
   final _to = TextEditingController();
   final _reason = TextEditingController();
+  DateTime? _fromDate;
+  DateTime? _toDate;
   bool _saving = false;
   String? _message;
+
+  Future<void> _pickLeaveDate({required bool firstDay}) async {
+    final today = DateTime.now();
+    final todayOnly = DateTime(today.year, today.month, today.day);
+    final earliest = firstDay ? todayOnly : (_fromDate ?? todayOnly);
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: firstDay ? (_fromDate ?? todayOnly) : (_toDate ?? earliest),
+      firstDate: earliest,
+      lastDate: DateTime(today.year + 3, 12, 31),
+      helpText: firstDay
+          ? 'Choose the first day of leave'
+          : 'Choose the last day of leave',
+    );
+    if (selected == null || !mounted) return;
+    final value =
+        '${selected.year.toString().padLeft(4, '0')}-'
+        '${selected.month.toString().padLeft(2, '0')}-'
+        '${selected.day.toString().padLeft(2, '0')}';
+    setState(() {
+      if (firstDay) {
+        _fromDate = selected;
+        _from.text = value;
+        if (_toDate != null && _toDate!.isBefore(selected)) {
+          _toDate = null;
+          _to.clear();
+        }
+      } else {
+        _toDate = selected;
+        _to.text = value;
+      }
+      _message = null;
+    });
+  }
 
   Future<void> _submit() async {
     if (_from.text.trim().isEmpty ||
         _to.text.trim().isEmpty ||
         _reason.text.trim().isEmpty) {
-      setState(
-        () => _message = 'Enter both dates and a reason. Use YYYY-MM-DD.',
-      );
+      setState(() => _message = 'Select both dates and add a reason.');
       return;
     }
     setState(() {
@@ -419,28 +459,35 @@ class _LeaveFormState extends State<_LeaveForm> {
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.all(22),
     children: [
-      const Text(
-        'Apply for leave',
-        style: TextStyle(
-          fontSize: 22,
-          fontWeight: FontWeight.bold,
-          color: navy,
-        ),
-      ),
-      const SizedBox(height: 16),
       TextField(
         controller: _from,
-        decoration: const InputDecoration(
-          labelText: 'First day (YYYY-MM-DD)',
-          border: OutlineInputBorder(),
+        readOnly: true,
+        onTap: () => _pickLeaveDate(firstDay: true),
+        decoration: InputDecoration(
+          labelText: 'First day',
+          hintText: 'Choose a date',
+          prefixIcon: const Icon(Icons.event_outlined),
+          suffixIcon: IconButton(
+            tooltip: 'Choose first day',
+            onPressed: () => _pickLeaveDate(firstDay: true),
+            icon: const Icon(Icons.calendar_month_outlined),
+          ),
         ),
       ),
       const SizedBox(height: 12),
       TextField(
         controller: _to,
-        decoration: const InputDecoration(
-          labelText: 'Last day (YYYY-MM-DD)',
-          border: OutlineInputBorder(),
+        readOnly: true,
+        onTap: () => _pickLeaveDate(firstDay: false),
+        decoration: InputDecoration(
+          labelText: 'Last day',
+          hintText: 'Choose a date',
+          prefixIcon: const Icon(Icons.event_available_outlined),
+          suffixIcon: IconButton(
+            tooltip: 'Choose last day',
+            onPressed: () => _pickLeaveDate(firstDay: false),
+            icon: const Icon(Icons.calendar_month_outlined),
+          ),
         ),
       ),
       const SizedBox(height: 12),
@@ -482,11 +529,13 @@ class AiAssistantScreen extends StatefulWidget {
     required this.service,
     required this.role,
     this.onNavigate,
+    this.composerTourKey,
     super.key,
   });
   final UniSphereService service;
   final String role;
   final ValueChanged<String>? onNavigate;
+  final GlobalKey? composerTourKey;
 
   @override
   State<AiAssistantScreen> createState() => _AiAssistantScreenState();
@@ -494,7 +543,7 @@ class AiAssistantScreen extends StatefulWidget {
 
 class _AiAssistantScreenState extends State<AiAssistantScreen> {
   final _message = TextEditingController();
-  late final _messageFocusNode = FocusNode(onKeyEvent: _onMessageKey);
+  late final _composerFocus = FocusNode(onKeyEvent: _onMessageKey);
   final _scrollController = ScrollController();
   List<Map<String, dynamic>> _conversations = [];
   List<Map<String, dynamic>> _messages = [];
@@ -503,6 +552,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   String? _error;
   bool _loading = false;
   bool _sending = false;
+  bool _composerActive = false;
 
   /// A file the AI asked to choose or open, waiting for the user's click.
   Map<String, dynamic>? _fileAction;
@@ -510,6 +560,9 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   @override
   void initState() {
     super.initState();
+    _composerFocus.addListener(() {
+      if (mounted) setState(() => _composerActive = _composerFocus.hasFocus);
+    });
     _loadConversations();
   }
 
@@ -574,6 +627,49 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
       _error = null;
       _fileAction = null;
     });
+  }
+
+  Future<void> _deleteConversation(Map<String, dynamic> conversation) async {
+    final id = conversation['id']?.toString();
+    if (id == null || id.isEmpty) return;
+    final title = conversation['title']?.toString() ?? 'New chat';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete this conversation?'),
+        content: Text('“$title” and its messages will be permanently deleted.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton.icon(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            icon: const Icon(Icons.delete_outline_rounded),
+            label: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await widget.service.deleteConversation(id);
+      if (!mounted) return;
+      setState(() {
+        _conversations.removeWhere((row) => row['id']?.toString() == id);
+        if (_conversationId == id) {
+          _conversationId = null;
+          _messages = [];
+          _pendingActions = [];
+          _fileAction = null;
+          _error = null;
+        }
+      });
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Conversation deleted.')));
+    } catch (error) {
+      if (mounted) setState(() => _error = _messageFor(error));
+    }
   }
 
   Future<void> _send() async {
@@ -687,7 +783,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
           return;
         }
         final file = picked.single;
-        final bytes = await file.readAsBytes();
+        final bytes = await file.xFile.readAsBytes();
         switch (action['purpose']) {
           case 'chat_document':
             final result = await widget.service.uploadChatDocument(
@@ -772,109 +868,148 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
             ),
           ),
         Expanded(
-          child: _loading
-              ? const Center(child: CircularProgressIndicator())
-              : _messages.isEmpty
-              ? _welcome()
-              : ListView.builder(
-                  controller: _scrollController,
-                  padding: const EdgeInsets.fromLTRB(18, 20, 18, 16),
-                  itemCount: _messages.length + (_sending ? 1 : 0),
-                  itemBuilder: (context, index) {
-                    if (index == _messages.length) return _workingBubble();
-                    final row = _messages[index];
-                    final isUser = row['role'] == 'user';
-                    final actionId = row['metadata'] is Map
-                        ? (row['metadata'] as Map)['pending_action_id']
-                              ?.toString()
-                        : null;
-                    Map<String, dynamic>? pending;
-                    if (actionId != null) {
-                      for (final action in _pendingActions) {
-                        if (action['id'] == actionId) {
-                          pending = action;
-                          break;
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 360),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0, .018),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: child,
+              ),
+            ),
+            child: _loading
+                ? const Center(
+                    key: ValueKey('assistant-loading'),
+                    child: CircularProgressIndicator(),
+                  )
+                : _messages.isEmpty
+                ? KeyedSubtree(
+                    key: const ValueKey('assistant-welcome'),
+                    child: _welcome(),
+                  )
+                : ListView.builder(
+                    key: const ValueKey('assistant-conversation'),
+                    controller: _scrollController,
+                    padding: const EdgeInsets.fromLTRB(18, 20, 18, 16),
+                    itemCount: _messages.length + (_sending ? 1 : 0),
+                    itemBuilder: (context, index) {
+                      if (index == _messages.length) return _workingBubble();
+                      final row = _messages[index];
+                      final isUser = row['role'] == 'user';
+                      final actionId = row['metadata'] is Map
+                          ? (row['metadata'] as Map)['pending_action_id']
+                                ?.toString()
+                          : null;
+                      Map<String, dynamic>? pending;
+                      if (actionId != null) {
+                        for (final action in _pendingActions) {
+                          if (action['id'] == actionId) {
+                            pending = action;
+                            break;
+                          }
                         }
                       }
-                    }
-                    return Align(
-                      alignment: isUser
-                          ? Alignment.centerRight
-                          : Alignment.centerLeft,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 680),
-                        child: Card(
-                          color: isUser
-                              ? const Color(0xFFEAF0FF)
-                              : Colors.white,
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
+                      return TweenAnimationBuilder<double>(
+                        key: ValueKey('message-$index-${row['role']}'),
+                        tween: Tween(begin: .0, end: 1),
+                        duration: const Duration(milliseconds: 380),
+                        curve: Curves.easeOutCubic,
+                        builder: (context, t, child) => Opacity(
+                          opacity: t,
+                          child: Transform.translate(
+                            offset: Offset(0, 12 * (1 - t)),
+                            child: child,
                           ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(15),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  // The AI writes **bold** in markdown; this screen shows plain text.
-                                  (row['content']?.toString() ?? '').replaceAll(
-                                    '**',
-                                    '',
-                                  ),
-                                  style: const TextStyle(height: 1.45),
-                                ),
-                                if (pending != null) ...[
-                                  const SizedBox(height: 12),
-                                  Text(
-                                    pending['summary']?.toString() ?? '',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
+                        ),
+                        child: Align(
+                          alignment: isUser
+                              ? Alignment.centerRight
+                              : Alignment.centerLeft,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 680),
+                            child: Card(
+                              color: isUser
+                                  ? Theme.of(context)
+                                        .colorScheme
+                                        .primaryContainer
+                                  : Theme.of(context).colorScheme.surface,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.all(15),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      // The AI writes **bold** in markdown; this screen shows plain text.
+                                      (row['content']?.toString() ?? '')
+                                          .replaceAll('**', ''),
+                                      style: const TextStyle(height: 1.45),
                                     ),
-                                  ),
-                                  const SizedBox(height: 10),
-                                  Wrap(
-                                    spacing: 8,
-                                    children: [
-                                      FilledButton(
-                                        onPressed: _sending
-                                            ? null
-                                            : () =>
-                                                  _decide(actionId!, 'confirm'),
-                                        child: const Text('Confirm'),
+                                    if (pending != null) ...[
+                                      const SizedBox(height: 12),
+                                      Text(
+                                        pending['summary']?.toString() ?? '',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                        ),
                                       ),
-                                      OutlinedButton(
-                                        onPressed: _sending
-                                            ? null
-                                            : () =>
-                                                  _decide(actionId!, 'cancel'),
-                                        child: const Text('Cancel'),
+                                      const SizedBox(height: 10),
+                                      Wrap(
+                                        spacing: 8,
+                                        children: [
+                                          FilledButton(
+                                            onPressed: _sending
+                                                ? null
+                                                : () => _decide(
+                                                    actionId!,
+                                                    'confirm',
+                                                  ),
+                                            child: const Text('Confirm'),
+                                          ),
+                                          OutlinedButton(
+                                            onPressed: _sending
+                                                ? null
+                                                : () => _decide(
+                                                    actionId!,
+                                                    'cancel',
+                                                  ),
+                                            child: const Text('Cancel'),
+                                          ),
+                                        ],
+                                      ),
+                                      Text(
+                                        'This confirmation expires after 10 minutes.',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall,
                                       ),
                                     ],
-                                  ),
-                                  Text(
-                                    'This confirmation expires after 10 minutes.',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodySmall,
-                                  ),
-                                ],
-                              ],
+                                  ],
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    );
-                  },
-                ),
+                      );
+                    },
+                  ),
+          ),
         ),
         if (_fileAction != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 760),
+              constraints: const BoxConstraints(maxWidth: 980),
               child: Card(
-                color: const Color(0xFFEAF0FF),
+                color: Theme.of(context).colorScheme.primaryContainer,
                 elevation: 0,
                 child: Padding(
                   padding: const EdgeInsets.all(12),
@@ -925,42 +1060,78 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                 : () => _openConversation(_conversationId!),
           ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+          padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _message,
-                    focusNode: _messageFocusNode,
-                    enabled: !_sending,
-                    minLines: 1,
-                    maxLines: 5,
-                    textInputAction: TextInputAction.send,
-                    onSubmitted: (_) => _send(),
-                    decoration: InputDecoration(
-                      hintText: 'Message UniSphere…',
-                      prefixIcon: const Icon(Icons.chat_outlined),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(18),
+            key: widget.composerTourKey,
+            constraints: const BoxConstraints(maxWidth: 850),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 240),
+              curve: Curves.easeOutCubic,
+              padding: const EdgeInsets.all(5),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surface,
+                borderRadius: BorderRadius.circular(23),
+                border: Border.all(
+                  color: _composerActive
+                      ? Theme.of(context).colorScheme.primary
+                            .withValues(alpha: .65)
+                      : Theme.of(context).colorScheme.outlineVariant,
+                  width: _composerActive ? 1.7 : 1,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Theme.of(context).colorScheme.primary
+                        .withValues(alpha: _composerActive ? .12 : .045),
+                    blurRadius: _composerActive ? 24 : 12,
+                    offset: const Offset(0, 5),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _message,
+                      focusNode: _composerFocus,
+                      enabled: !_sending,
+                      minLines: 1,
+                      maxLines: 5,
+                      onSubmitted: (_) => _send(),
+                      decoration: InputDecoration(
+                        hintText: 'Message Univerze…',
+                        prefixIcon: const Icon(Icons.chat_outlined),
+                        border: InputBorder.none,
+                        contentPadding: const EdgeInsets.symmetric(
+                          vertical: 17,
+                        ),
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                IconButton.filled(
-                  tooltip: 'Send message',
-                  onPressed: _sending ? null : _send,
-                  icon: _sending
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.arrow_upward),
-                ),
-              ],
+                  const SizedBox(width: 8),
+                  IconButton.filled(
+                    tooltip: 'Send message',
+                    onPressed: _sending ? null : _send,
+                    icon: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 180),
+                      transitionBuilder: (child, animation) => ScaleTransition(
+                        scale: animation,
+                        child: FadeTransition(opacity: animation, child: child),
+                      ),
+                      child: _sending
+                          ? const SizedBox(
+                              key: ValueKey('assistant-sending'),
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(
+                              Icons.arrow_upward,
+                              key: ValueKey('assistant-send'),
+                            ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -970,38 +1141,184 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     return Row(
       children: [
         SizedBox(
-          width: 245,
+          width: 278,
           child: Column(
             children: [
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: _sending ? null : _newChat,
-                    icon: const Icon(Icons.add),
-                    label: const Text('New chat'),
+              Container(
+                margin: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(20),
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      Theme.of(context).colorScheme.primaryContainer
+                          .withValues(alpha: .72),
+                      Theme.of(context).colorScheme.surface,
+                    ],
                   ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).colorScheme.primary,
+                            borderRadius: BorderRadius.circular(13),
+                          ),
+                          child: Icon(
+                            Icons.psychology_alt_rounded,
+                            color: Theme.of(context).colorScheme.onPrimary,
+                            size: 20,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Your AI space',
+                                style: Theme.of(context).textTheme.titleSmall
+                                    ?.copyWith(fontWeight: FontWeight.w800),
+                              ),
+                              Text(
+                                'Ideas, answers, campus help',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 13),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: _sending ? null : _newChat,
+                        icon: const Icon(Icons.add_rounded),
+                        label: const Text('Start a new chat'),
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(13),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.history_rounded,
+                          size: 16,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          'RECENT CONVERSATIONS',
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(
+                                letterSpacing: 1,
+                                fontWeight: FontWeight.w800,
+                              ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
               Expanded(
                 child: _conversations.isEmpty
-                    ? const Center(child: Text('Your chats appear here.'))
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.forum_outlined,
+                                size: 30,
+                                color: Theme.of(context).colorScheme.primary
+                                    .withValues(alpha: .65),
+                              ),
+                              const SizedBox(height: 10),
+                              const Text(
+                                'Your conversations will appear here.',
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
                     : ListView.builder(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
                         itemCount: _conversations.length,
                         itemBuilder: (context, index) {
                           final row = _conversations[index];
-                          return ListTile(
-                            selected: row['id'] == _conversationId,
-                            leading: const Icon(Icons.chat_bubble_outline),
-                            title: Text(
-                              row['title']?.toString() ?? 'New chat',
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
+                          final selected = row['id'] == _conversationId;
+                          return TweenAnimationBuilder<double>(
+                            key: ValueKey(row['id']),
+                            tween: Tween(begin: .0, end: 1),
+                            duration: Duration(
+                              milliseconds: 260 + (index % 5) * 55,
                             ),
-                            onTap: _sending
-                                ? null
-                                : () => _openConversation(row['id'].toString()),
+                            curve: Curves.easeOutCubic,
+                            builder: (context, t, child) => Opacity(
+                              opacity: t,
+                              child: Transform.translate(
+                                offset: Offset(-10 * (1 - t), 0),
+                                child: child,
+                              ),
+                            ),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 220),
+                              margin: const EdgeInsets.symmetric(vertical: 3),
+                              decoration: BoxDecoration(
+                                color: selected
+                                    ? Theme.of(context)
+                                          .colorScheme
+                                          .primaryContainer
+                                          .withValues(alpha: .7)
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(15),
+                              ),
+                              child: ListTile(
+                                selected: selected,
+                                leading: Icon(
+                                  selected
+                                      ? Icons.forum_rounded
+                                      : Icons.chat_bubble_outline_rounded,
+                                ),
+                                title: Text(
+                                  row['title']?.toString() ?? 'New chat',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                onTap: _sending
+                                    ? null
+                                    : () => _openConversation(
+                                        row['id'].toString(),
+                                      ),
+                                trailing: IconButton(
+                                  tooltip: 'Delete conversation',
+                                  visualDensity: VisualDensity.compact,
+                                  icon: const Icon(
+                                    Icons.delete_outline_rounded,
+                                  ),
+                                  onPressed: _sending
+                                      ? null
+                                      : () => _deleteConversation(row),
+                                ),
+                              ),
+                            ),
                           );
                         },
                       ),
@@ -1021,7 +1338,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
       liveRegion: true,
       label: 'AI is working on your reply',
       child: Card(
-        color: Colors.white,
+        color: Theme.of(context).colorScheme.surface,
         elevation: 0,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         child: const Padding(
@@ -1029,11 +1346,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
+              _TypingDots(),
               SizedBox(width: 12),
               Text('Working on your reply...'),
             ],
@@ -1045,29 +1358,62 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
 
   Widget _welcome() => Center(
     child: SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.fromLTRB(24, 30, 24, 26),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 650),
+        constraints: const BoxConstraints(maxWidth: 980),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.school, size: 55, color: blue),
-            const SizedBox(height: 20),
-            const Text(
-              'How can I help you today?',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 27,
-                fontWeight: FontWeight.bold,
-                color: navy,
+            const _AssistantOrb(),
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.primaryContainer
+                    .withValues(alpha: .72),
+                borderRadius: BorderRadius.circular(30),
+              ),
+              child: Text(
+                'YOUR CAMPUS AI',
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  letterSpacing: 1.2,
+                  fontWeight: FontWeight.w800,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
               ),
             ),
-            const SizedBox(height: 10),
-            const Text(
-              'Your university, one conversation away.',
-              style: TextStyle(color: Colors.blueGrey),
+            const SizedBox(height: 17),
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: .0, end: 1),
+              duration: const Duration(milliseconds: 620),
+              curve: Curves.easeOutCubic,
+              builder: (context, t, child) => Opacity(
+                opacity: t,
+                child: Transform.translate(
+                  offset: Offset(0, 14 * (1 - t)),
+                  child: child,
+                ),
+              ),
+              child: Text(
+                'How can I help you today?',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                  fontSize: 36,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -.7,
+                ),
+              ),
             ),
-            const SizedBox(height: 28),
+            const SizedBox(height: 22),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Try asking',
+                style: Theme.of(context).textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w800),
+              ),
+            ),
+            const SizedBox(height: 12),
             Wrap(
               spacing: 10,
               runSpacing: 10,
@@ -1091,6 +1437,24 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                 ],
               ],
             ),
+            const SizedBox(height: 17),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.lock_outline_rounded,
+                  size: 14,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 5),
+                Text(
+                  'You stay in control of every action',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
       ),
@@ -1112,6 +1476,11 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                     return ListTile(
                       leading: const Icon(Icons.chat_bubble_outline),
                       title: Text(chat['title']?.toString() ?? 'New chat'),
+                      trailing: IconButton(
+                        tooltip: 'Delete conversation',
+                        icon: const Icon(Icons.delete_outline_rounded),
+                        onPressed: () => _deleteConversation(chat),
+                      ),
                       onTap: () {
                         Navigator.pop(context);
                         _openConversation(chat['id'].toString());
@@ -1125,6 +1494,14 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   }
 
   Widget _prompt(String text) => ActionChip(
+    avatar: Icon(
+      Icons.arrow_outward_rounded,
+      size: 16,
+      color: Theme.of(context).colorScheme.primary,
+    ),
+    backgroundColor: Theme.of(context).colorScheme.surface,
+    side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
     label: Text(text),
     onPressed: () {
       _message.text = text;
@@ -1135,10 +1512,160 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   @override
   void dispose() {
     _message.dispose();
-    _messageFocusNode.dispose();
+    _composerFocus.dispose();
     _scrollController.dispose();
     super.dispose();
   }
+}
+
+class _AssistantOrb extends StatefulWidget {
+  const _AssistantOrb();
+
+  @override
+  State<_AssistantOrb> createState() => _AssistantOrbState();
+}
+
+class _AssistantOrbState extends State<_AssistantOrb>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _motion = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 4),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _motion.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return AnimatedBuilder(
+      animation: _motion,
+      builder: (context, _) {
+        final wave = (1 + math.sin(_motion.value * math.pi * 2)) / 2;
+        return SizedBox(
+          width: 166,
+          height: 166,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Container(
+                width: 142 + wave * 10,
+                height: 142 + wave * 10,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: colors.primary.withValues(alpha: .1 + wave * .12),
+                    width: 1.5,
+                  ),
+                ),
+              ),
+              Container(
+                width: 116,
+                height: 116,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      colors.primaryContainer,
+                      colors.primary.withValues(alpha: .18),
+                    ],
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: colors.primary.withValues(alpha: .2 + wave * .12),
+                      blurRadius: 25,
+                      spreadRadius: 2,
+                    ),
+                  ],
+                ),
+              ),
+              Transform.rotate(
+                angle: _motion.value * math.pi * 2,
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: colors.secondary.withValues(alpha: .88),
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: colors.secondary.withValues(alpha: .35),
+                          blurRadius: 10,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Transform.rotate(
+                angle: (wave - .5) * .1,
+                child: Icon(
+                  Icons.psychology_alt_rounded,
+                  size: 52,
+                  color: colors.primary,
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _TypingDots extends StatefulWidget {
+  const _TypingDots();
+
+  @override
+  State<_TypingDots> createState() => _TypingDotsState();
+}
+
+class _TypingDotsState extends State<_TypingDots>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _motion = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 780),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _motion.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 38,
+    height: 24,
+    child: AnimatedBuilder(
+      animation: _motion,
+      builder: (context, _) => Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: List.generate(3, (i) {
+          final phase = (_motion.value * 3 - i).abs().clamp(0.0, 1.0);
+          return Transform.translate(
+            offset: Offset(0, -4 * (1 - phase)),
+            child: Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.primary
+                    .withValues(alpha: .35 + .65 * (1 - phase)),
+                shape: BoxShape.circle,
+              ),
+            ),
+          );
+        }),
+      ),
+    ),
+  );
 }
 
 class _DataScreen extends StatefulWidget {
@@ -1293,10 +1820,11 @@ class _DataScreenState extends State<_DataScreen> {
         );
         _reload();
       } catch (error) {
-        if (mounted)
+        if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('Could not update announcement: $error')),
           );
+        }
       }
     }
     title.dispose();
@@ -1326,10 +1854,11 @@ class _DataScreenState extends State<_DataScreen> {
       await widget.service.deleteAnnouncement(row['id'].toString());
       _reload();
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Could not delete announcement: $error')),
         );
+      }
     }
   }
 
@@ -1355,7 +1884,7 @@ class _DataScreenState extends State<_DataScreen> {
           );
         }
         final rows = snapshot.data ?? [];
-        if (rows.isEmpty) {
+        if (rows.isEmpty && widget.page != 'Messages') {
           return _EmptyState(
             title: 'Nothing to show yet',
             message: _emptyMessage(),
@@ -1406,12 +1935,16 @@ class _DataScreenState extends State<_DataScreen> {
     return ListView(
       padding: const EdgeInsets.all(18),
       children: [
-        for (final row in rows)
-          Card(
+        ...staggeredWidgets(
+          rows,
+          (row) => Card(
             child: ListTile(
-              leading: const CircleAvatar(
-                backgroundColor: Color(0xFFEAF0FF),
-                child: Icon(Icons.menu_book, color: blue),
+              leading: CircleAvatar(
+                backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+                child: Icon(
+                  Icons.menu_book,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
               ),
               title: Text(
                 _nested(row, 'courses', 'name', 'Class'),
@@ -1424,6 +1957,7 @@ class _DataScreenState extends State<_DataScreen> {
               isThreeLine: true,
             ),
           ),
+        ),
       ],
     );
   }
@@ -1431,8 +1965,9 @@ class _DataScreenState extends State<_DataScreen> {
   Widget _announcements(List<Map<String, dynamic>> rows) => ListView(
     padding: const EdgeInsets.all(18),
     children: [
-      for (final row in rows)
-        Card(
+      ...staggeredWidgets(
+        rows,
+        (row) => Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -1440,10 +1975,10 @@ class _DataScreenState extends State<_DataScreen> {
               children: [
                 Text(
                   row['title']?.toString() ?? '',
-                  style: const TextStyle(
-                    fontSize: 18,
+                  style: TextStyle(
+                    fontSize: 20,
                     fontWeight: FontWeight.bold,
-                    color: navy,
+                    color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -1476,6 +2011,7 @@ class _DataScreenState extends State<_DataScreen> {
             ),
           ),
         ),
+      ),
     ],
   );
 
@@ -1488,11 +2024,14 @@ class _DataScreenState extends State<_DataScreen> {
           widget.profile['role'] == 'student'
               ? 'Your requests are listed here. Cancel a request while it is pending.'
               : 'Review leave requests from students in your courses.',
-          style: TextStyle(color: Colors.blueGrey),
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
       ),
-      for (final row in rows)
-        Card(
+      ...staggeredWidgets(
+        rows,
+        (row) => Card(
           child: ListTile(
             leading: Icon(
               _statusIcon(row['status']?.toString()),
@@ -1527,21 +2066,24 @@ class _DataScreenState extends State<_DataScreen> {
             isThreeLine: true,
           ),
         ),
+      ),
     ],
   );
 
   Widget _messages(List<Map<String, dynamic>> rows) => ListView(
     padding: const EdgeInsets.all(18),
     children: [
-      const Padding(
-        padding: EdgeInsets.only(bottom: 12),
-        child: Text(
-          'Ask the AI assistant to send a message. The backend asks you to confirm before it is sent.',
-          style: TextStyle(color: Colors.blueGrey),
+      _ManualMessageComposer(service: widget.service, onSent: _reload),
+      if (rows.isEmpty)
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 20),
+          child: Center(
+            child: Text('Your sent and received messages will appear here.'),
+          ),
         ),
-      ),
-      for (final row in rows)
-        Card(
+      ...staggeredWidgets(
+        rows,
+        (row) => Card(
           child: ListTile(
             leading: CircleAvatar(
               child: Icon(
@@ -1559,6 +2101,7 @@ class _DataScreenState extends State<_DataScreen> {
             trailing: Text(_date(row['created_at'])),
           ),
         ),
+      ),
     ],
   );
 
@@ -1574,18 +2117,24 @@ class _DataScreenState extends State<_DataScreen> {
               padding: const EdgeInsets.all(22),
               child: Column(
                 children: [
-                  const CircleAvatar(
+                  CircleAvatar(
                     radius: 34,
-                    backgroundColor: Color(0xFFEAF0FF),
-                    child: Icon(Icons.person, size: 35, color: blue),
+                    backgroundColor: Theme.of(context)
+                        .colorScheme
+                        .primaryContainer,
+                    child: Icon(
+                      Icons.person,
+                      size: 35,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
                   ),
                   const SizedBox(height: 14),
                   Text(
-                    widget.profile['full_name']?.toString() ?? 'UniSphere user',
-                    style: const TextStyle(
-                      fontSize: 22,
+                    widget.profile['full_name']?.toString() ?? 'Univerze user',
+                    style: TextStyle(
+                      fontSize: 24,
                       fontWeight: FontWeight.bold,
-                      color: navy,
+                      color: Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
                   Text(widget.profile['role']?.toString().toUpperCase() ?? ''),
@@ -1619,12 +2168,199 @@ class _DataScreenState extends State<_DataScreen> {
       children: [
         SizedBox(
           width: 120,
-          child: Text(label, style: const TextStyle(color: Colors.blueGrey)),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
         ),
         Expanded(child: Text(value?.toString() ?? 'Not provided')),
       ],
     ),
   );
+}
+
+class _ManualMessageComposer extends StatefulWidget {
+  const _ManualMessageComposer({required this.service, required this.onSent});
+
+  final UniSphereService service;
+  final VoidCallback onSent;
+
+  @override
+  State<_ManualMessageComposer> createState() => _ManualMessageComposerState();
+}
+
+class _ManualMessageComposerState extends State<_ManualMessageComposer> {
+  final _body = TextEditingController();
+  late final Future<List<Map<String, dynamic>>> _recipients = widget.service
+      .loadMessageRecipients();
+  String? _recipientId;
+  String? _feedback;
+  bool _sending = false;
+
+  Future<void> _send(List<Map<String, dynamic>> recipients) async {
+    final recipientId =
+        _recipientId ??
+        (recipients.isEmpty ? null : recipients.first['id']?.toString());
+    if (recipientId == null) {
+      setState(() => _feedback = 'No message recipients are available.');
+      return;
+    }
+    if (_body.text.trim().isEmpty) {
+      setState(() => _feedback = 'Write a message before sending.');
+      return;
+    }
+    setState(() {
+      _sending = true;
+      _feedback = null;
+    });
+    try {
+      await widget.service.sendMessage(
+        recipientId: recipientId,
+        body: _body.text,
+      );
+      if (!mounted) return;
+      _body.clear();
+      setState(() => _feedback = 'Message sent.');
+      widget.onSent();
+    } catch (error) {
+      if (mounted) setState(() => _feedback = _messageFor(error));
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.edit_note_rounded,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+              const SizedBox(width: 9),
+              Text(
+                'Write a message',
+                style: Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w800),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          FutureBuilder<List<Map<String, dynamic>>>(
+            future: _recipients,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const LinearProgressIndicator();
+              }
+              if (snapshot.hasError) {
+                return Text('Could not load recipients: ${snapshot.error}');
+              }
+              final List<Map<String, dynamic>> recipients =
+                  snapshot.data ?? <Map<String, dynamic>>[];
+              final selected =
+                  _recipientId ??
+                  (recipients.isEmpty
+                      ? null
+                      : recipients.first['id']?.toString());
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  DropdownButtonFormField<String>(
+                    initialValue: selected,
+                    decoration: const InputDecoration(
+                      labelText: 'To',
+                      prefixIcon: Icon(Icons.person_outline_rounded),
+                      border: OutlineInputBorder(),
+                    ),
+                    items: [
+                      for (final recipient in recipients)
+                        DropdownMenuItem(
+                          value: recipient['id']?.toString(),
+                          child: Text(
+                            '${recipient['full_name'] ?? 'Campus member'} · ${recipient['role'] ?? ''}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: recipients.isEmpty || widget.service.demoMode
+                        ? null
+                        : (value) => setState(() => _recipientId = value),
+                  ),
+                  if (recipients.isEmpty && !widget.service.demoMode) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'No people you can message are available for this account.',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _body,
+                    enabled: !_sending && !widget.service.demoMode,
+                    minLines: 2,
+                    maxLines: 5,
+                    maxLength: 2000,
+                    decoration: const InputDecoration(
+                      labelText: 'Your message',
+                      hintText: 'Write your message here…',
+                      alignLabelWithHint: true,
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  if (widget.service.demoMode)
+                    Text(
+                      'Manual messaging is unavailable in demo mode.',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: FilledButton.icon(
+                      onPressed:
+                          _sending ||
+                              recipients.isEmpty ||
+                              widget.service.demoMode
+                          ? null
+                          : () => _send(recipients),
+                      icon: _sending
+                          ? const SizedBox(
+                              width: 17,
+                              height: 17,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.send_rounded),
+                      label: Text(_sending ? 'Sending…' : 'Send message'),
+                    ),
+                  ),
+                  if (_feedback != null) ...[
+                    const SizedBox(height: 8),
+                    Text(_feedback!),
+                  ],
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    ),
+  );
+
+  @override
+  void dispose() {
+    _body.dispose();
+    super.dispose();
+  }
 }
 
 class _AccountManagement extends StatefulWidget {
@@ -1686,7 +2422,7 @@ class _AccountManagementState extends State<_AccountManagement> {
       if (!mounted) return;
       setState(() {
         _success = true;
-        _message = '$email approved. They can now use UniSphere.';
+        _message = '$email approved. They can now use Univerze.';
       });
       await _loadPending();
     } catch (error) {
@@ -1708,13 +2444,16 @@ class _AccountManagementState extends State<_AccountManagement> {
         children: [
           Row(
             children: [
-              const Icon(Icons.how_to_reg_outlined, color: blue),
+              Icon(
+                Icons.how_to_reg_outlined,
+                color: Theme.of(context).colorScheme.primary,
+              ),
               const SizedBox(width: 8),
               Text(
                 'Waiting for approval (${_pending.length})',
-                style: const TextStyle(
+                style: TextStyle(
                   fontWeight: FontWeight.bold,
-                  color: navy,
+                  color: Theme.of(context).colorScheme.onSurface,
                 ),
               ),
               const Spacer(),
@@ -1725,18 +2464,22 @@ class _AccountManagementState extends State<_AccountManagement> {
               ),
             ],
           ),
-          const Text(
+          Text(
             'People who signed up themselves, plus deactivated accounts. '
-            'Approve to let them use UniSphere as a student; use Update account to change the role.',
-            style: TextStyle(color: Colors.blueGrey, fontSize: 13),
+            'Approve to let them use Univerze as a student; use Update account to change the role.',
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontSize: 13,
+            ),
           ),
           if (_pending.isEmpty)
             const Padding(
               padding: EdgeInsets.only(top: 10),
               child: Text('No one is waiting.'),
             ),
-          for (final user in _pending)
-            ListTile(
+          ...staggeredWidgets(
+            _pending,
+            (user) => ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const CircleAvatar(child: Icon(Icons.person_outline)),
               title: Text(user['full_name']?.toString() ?? ''),
@@ -1752,6 +2495,7 @@ class _AccountManagementState extends State<_AccountManagement> {
                 ),
               ),
             ),
+          ),
         ],
       ),
     ),
@@ -1896,18 +2640,18 @@ class _AccountManagementState extends State<_AccountManagement> {
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.all(22),
     children: [
-      const Text(
+      Text(
         'Dean account tools',
         style: TextStyle(
-          fontSize: 22,
+          fontSize: 24,
           fontWeight: FontWeight.bold,
-          color: navy,
+          color: Theme.of(context).colorScheme.onSurface,
         ),
       ),
       const SizedBox(height: 8),
-      const Text(
+      Text(
         'These actions use POST /admin/users. The backend permits them only for the admin role.',
-        style: TextStyle(color: Colors.blueGrey),
+        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
       ),
       const SizedBox(height: 14),
       _pendingCard(),
@@ -2119,22 +2863,24 @@ class _EmptyState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 50, color: blue),
+          Icon(icon, size: 50, color: Theme.of(context).colorScheme.primary),
           const SizedBox(height: 14),
           Text(
             title,
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 21,
+            style: TextStyle(
+              fontSize: 23,
               fontWeight: FontWeight.bold,
-              color: navy,
+              color: Theme.of(context).colorScheme.onSurface,
             ),
           ),
           const SizedBox(height: 8),
           Text(
             message,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.blueGrey),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
         ],
       ),
@@ -2153,16 +2899,17 @@ class _ErrorBanner extends StatelessWidget {
   final bool centered;
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final content = Card(
-      color: const Color(0xFFFFF2F0),
+      color: colors.errorContainer,
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Row(
           children: [
-            const Icon(Icons.error_outline, color: Colors.red),
+            Icon(Icons.error_outline, color: colors.error),
             const SizedBox(width: 8),
             Expanded(
-              child: Text(message, style: const TextStyle(color: Colors.red)),
+              child: Text(message, style: TextStyle(color: colors.error)),
             ),
             TextButton(onPressed: onRetry, child: const Text('Retry')),
           ],

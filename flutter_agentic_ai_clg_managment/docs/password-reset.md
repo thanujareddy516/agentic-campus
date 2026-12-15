@@ -4,8 +4,8 @@ In the Supabase project, open Authentication → Email Templates → Reset Passw
 Replace the default reset link with this HTML and save the template.
 
 ```html
-<h2>Reset your UniSphere password</h2>
-<p>Enter this code in UniSphere to choose a new password.</p>
+<h2>Reset your Univerze password</h2>
+<p>Enter this code in Univerze to choose a new password.</p>
 <p><strong>{{ .Token }}</strong></p>
 <p>Never share this code. If you didn't request a reset, ignore this email.</p>
 ```

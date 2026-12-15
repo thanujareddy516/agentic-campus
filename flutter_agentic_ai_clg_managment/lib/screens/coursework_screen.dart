@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../services/unisphere_service.dart';
 import 'assignments_screen.dart';
@@ -19,8 +19,8 @@ class CourseworkScreen extends StatelessWidget {
     length: 2,
     child: Column(
       children: [
-        const Material(
-          color: Colors.white,
+        Material(
+          color: Theme.of(context).colorScheme.surface,
           child: TabBar(
             isScrollable: true,
             tabs: [

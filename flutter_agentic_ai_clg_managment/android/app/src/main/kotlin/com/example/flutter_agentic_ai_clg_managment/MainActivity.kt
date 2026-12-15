@@ -23,4 +23,9 @@ class MainActivity : FlutterActivity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         bleLab?.onPermissionsResult(requestCode, grantResults)
     }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        bleLab?.onActivityResult(requestCode, resultCode)
+    }
 }

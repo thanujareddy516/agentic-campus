@@ -1,4 +1,4 @@
-# UniSphere backend (Python)
+# Univerze backend (Python)
 
 The backend has two parts:
 

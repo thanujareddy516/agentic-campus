@@ -1,6 +1,6 @@
-# UniSphere Flutter frontend changelog
+# Univerze Flutter frontend changelog
 
-This document describes the frontend integration with the existing UniSphere backend. The
+This document describes the frontend integration with the existing Univerze backend. The
 `backend/` directory was inspected and left unchanged.
 
 ## Files created
@@ -17,7 +17,7 @@ This document describes the frontend integration with the existing UniSphere bac
 
 | File | What changed and why | Backend feature connected |
 |---|---|---|
-| `lib/main.dart` | Replaced the simulated role dropdown and placeholder navigation with Supabase initialization, session/profile loading, sign-in/sign-out, role-based sidebar choices, and the existing UniSphere navy/blue drawer/home visual style. Configuration is read through `--dart-define`; no server key is embedded. Attendance, assignments, and settings open an explicit unsupported screen. | Supabase Auth/session and `profiles`; role controls whether the Dean-only account screen is shown. Feature calls are handled by the service below. |
+| `lib/main.dart` | Replaced the simulated role dropdown and placeholder navigation with Supabase initialization, session/profile loading, sign-in/sign-out, role-based sidebar choices, and the existing Univerze navy/blue drawer/home visual style. Configuration is read through `--dart-define`; no server key is embedded. Attendance, assignments, and settings open an explicit unsupported screen. | Supabase Auth/session and `profiles`; role controls whether the Dean-only account screen is shown. Feature calls are handled by the service below. |
 | `pubspec.yaml` | Added `supabase_flutter` for Supabase Auth/database/RPC access and `http` for FastAPI requests. | Enables the already-existing Supabase and FastAPI interfaces. |
 | `pubspec.lock` | Updated by Flutter dependency resolution to pin the packages required by `pubspec.yaml`. | Same as above. |
 | `android/app/src/main/AndroidManifest.xml` | Added Android Internet permission. Enabled cleartext HTTP to support the backend's documented local `http://` development URL; deployed backend URLs should use HTTPS. | Network transport required for Supabase and the FastAPI API. |

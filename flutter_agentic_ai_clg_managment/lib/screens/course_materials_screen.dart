@@ -1,10 +1,11 @@
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../services/unisphere_service.dart';
+import '../widgets/motion.dart';
 
 class CourseMaterialsScreen extends StatefulWidget {
   const CourseMaterialsScreen({
@@ -59,11 +60,9 @@ class _CourseMaterialsScreenState extends State<CourseMaterialsScreen> {
         'jpeg',
       ],
     );
-    // file_picker 13 returns the chosen files directly (empty list = cancelled)
-    // and reads the contents on request instead of via `withData`.
     if (result.isEmpty) return;
     final selected = result.single;
-    final bytes = await selected.readAsBytes();
+    final bytes = await selected.xFile.readAsBytes();
     if (bytes.length > 20 * 1024 * 1024) {
       _showMessage('Please choose a file smaller than 20 MB.');
       return;
@@ -75,9 +74,7 @@ class _CourseMaterialsScreenState extends State<CourseMaterialsScreen> {
   }
 
   Future<void> _upload() async {
-    if (_courseId == null ||
-        _title.text.trim().isEmpty ||
-        _fileBytes == null) {
+    if (_courseId == null || _title.text.trim().isEmpty || _fileBytes == null) {
       _showMessage('Choose a course, add a title, and select a file.');
       return;
     }
@@ -176,7 +173,7 @@ class _CourseMaterialsScreenState extends State<CourseMaterialsScreen> {
               child: Text('No course notes or documents have been uploaded.'),
             );
           }
-          return Column(children: [for (final row in rows) _materialCard(row)]);
+          return Column(children: staggeredWidgets(rows, _materialCard));
         },
       ),
     ],
@@ -190,21 +187,23 @@ class _CourseMaterialsScreenState extends State<CourseMaterialsScreen> {
         children: [
           const Text(
             'Upload course materials',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 12),
           FutureBuilder<List<Map<String, dynamic>>>(
             future: _courses,
             builder: (context, snapshot) {
-              if (snapshot.hasError)
+              if (snapshot.hasError) {
                 return Text('Could not load courses: ${snapshot.error}');
+              }
               if (!snapshot.hasData) return const LinearProgressIndicator();
               final courses = snapshot.data!;
-              if (courses.isEmpty)
+              if (courses.isEmpty) {
                 return const Text('No courses are assigned to this account.');
+              }
               _courseId ??= courses.first['id'].toString();
               return DropdownButtonFormField<String>(
-                value: _courseId,
+                initialValue: _courseId,
                 decoration: const InputDecoration(labelText: 'Course'),
                 items: [
                   for (final course in courses)

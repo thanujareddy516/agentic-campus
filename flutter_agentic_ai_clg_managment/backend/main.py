@@ -1,4 +1,4 @@
-"""UniSphere backend: the web server the Flutter app talks to.
+"""Univerze backend: the web server the Flutter app talks to.
 
 Run it locally (from the backend folder):
     .venv\\Scripts\\activate          (Windows)   or   source .venv/bin/activate
@@ -27,9 +27,9 @@ from app.database import ApiError, get_caller
 from app.model import ModelServiceError
 
 logging.basicConfig(level=logging.INFO)
-log = logging.getLogger("unisphere")
+log = logging.getLogger("univerze")
 
-app = FastAPI(title="UniSphere backend", version="1.0")
+app = FastAPI(title="Univerze backend", version="1.0")
 
 # Lets the Flutter web app (running on another address) call this server.
 app.add_middleware(

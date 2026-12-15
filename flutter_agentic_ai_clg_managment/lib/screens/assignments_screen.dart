@@ -2,10 +2,11 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../services/unisphere_service.dart';
+import '../widgets/motion.dart';
 
 String _localTime(BuildContext context, DateTime value) {
   final local = value.toLocal();
@@ -212,9 +213,7 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
               );
             }
             return Column(
-              children: [
-                for (final assignment in rows) _assignmentCard(assignment),
-              ],
+              children: [...staggeredWidgets(rows, _assignmentCard)],
             );
           },
         ),
@@ -231,21 +230,23 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
           children: [
             const Text(
               'Create an assignment',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 12),
             FutureBuilder<List<Map<String, dynamic>>>(
               future: _courses,
               builder: (context, snapshot) {
-                if (snapshot.hasError)
+                if (snapshot.hasError) {
                   return Text('Could not load courses: ${snapshot.error}');
+                }
                 if (!snapshot.hasData) return const LinearProgressIndicator();
                 final courses = snapshot.data!;
-                if (courses.isEmpty)
+                if (courses.isEmpty) {
                   return const Text('No courses are assigned to this account.');
+                }
                 _courseId ??= courses.first['id'].toString();
                 return DropdownButtonFormField<String>(
-                  value: _courseId,
+                  initialValue: _courseId,
                   decoration: const InputDecoration(labelText: 'Course'),
                   items: [
                     for (final course in courses)
@@ -319,10 +320,15 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
           children: [
             Text(
               assignment['title']?.toString() ?? '',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 4),
-            Text(courseName, style: const TextStyle(color: Colors.blueGrey)),
+            Text(
+              courseName,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
             const SizedBox(height: 8),
             Text(assignment['description']?.toString() ?? ''),
             const SizedBox(height: 8),
@@ -378,8 +384,9 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
                   assignment['id'].toString(),
                 ),
                 builder: (context, snapshot) {
-                  if (!snapshot.hasData || snapshot.data == null)
+                  if (!snapshot.hasData || snapshot.data == null) {
                     return const SizedBox.shrink();
+                  }
                   final submission = snapshot.data!;
                   return Padding(
                     padding: const EdgeInsets.only(top: 8),
@@ -439,18 +446,17 @@ class _SubmissionDialogState extends State<_SubmissionDialog> {
         'jpeg',
       ],
     );
-    // file_picker 13 returns the chosen files directly (empty list = cancelled)
-    // and reads the contents on request instead of via `withData`.
     if (result.isEmpty) return;
     final file = result.single;
-    final bytes = await file.readAsBytes();
+    final bytes = await file.xFile.readAsBytes();
     if (bytes.length > 15 * 1024 * 1024) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Please choose a file smaller than 15 MB.'),
           ),
         );
+      }
       return;
     }
     setState(() {
@@ -597,10 +603,11 @@ class _SubmissionsDialogState extends State<_SubmissionsDialog> {
       );
       if (mounted) setState(_reload);
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Could not save review: $error')),
         );
+      }
     } finally {
       grade.dispose();
       feedback.dispose();
@@ -613,10 +620,11 @@ class _SubmissionsDialogState extends State<_SubmissionsDialog> {
       final url = await widget.service.createFileLink(path);
       await launchUrl(Uri.parse(url), mode: LaunchMode.platformDefault);
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text('Could not open file: $error')));
+      }
     }
   }
 
@@ -629,15 +637,18 @@ class _SubmissionsDialogState extends State<_SubmissionsDialog> {
       child: FutureBuilder<List<Map<String, dynamic>>>(
         future: _submissions,
         builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting)
+          if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
-          if (snapshot.hasError)
+          }
+          if (snapshot.hasError) {
             return Center(
               child: Text('Could not load submissions: ${snapshot.error}'),
             );
+          }
           final rows = snapshot.data ?? [];
-          if (rows.isEmpty)
+          if (rows.isEmpty) {
             return const Center(child: Text('No students have submitted yet.'));
+          }
           return ListView(
             children: [
               for (final row in rows)

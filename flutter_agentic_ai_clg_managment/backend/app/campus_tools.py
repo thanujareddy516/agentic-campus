@@ -876,7 +876,7 @@ ACTION_TOOLS: dict[str, ActionTool] = {
     "update_account": ActionTool(
         ["admin"], "Dean: change someone's account details: name, role, department, semester, roll number, "
         "employee ID or email (e.g. 'change jashan's name to Jashan S and roll number to CSE21004'). "
-        "Needs confirmation. Passwords: open Manage Accounts instead.",
+        "Needs confirmation. Other users’ passwords: open Manage Accounts instead.",
         {"type": "object", "properties": {
             "person_name": {"type": "string", "description": "Current name of the person"},
             "full_name": {"type": "string", "description": "New full name"},
@@ -888,7 +888,7 @@ ACTION_TOOLS: dict[str, ActionTool] = {
         prepare_update_account, execute_update_account),
     "set_account_active": ActionTool(
         ["admin"], "Dean: deactivate (block sign-in) or reactivate someone's account. Needs confirmation. "
-        "To CREATE accounts or reset passwords, open the Manage Accounts screen instead.",
+        "To CREATE accounts or reset another user’s password, open the Manage Accounts screen instead.",
         {"type": "object", "properties": {"person_name": {"type": "string"}, "active": {"type": "boolean"}},
          "required": ["person_name", "active"], "additionalProperties": False},
         prepare_set_account_active, execute_set_account_active),

@@ -14,6 +14,9 @@ def _required(name: str) -> str:
     return value
 
 
+# Match the Flutter build flag so an unused public email lookup stays off.
+ENABLE_RECOVERY_LOOKUP = os.getenv("ENABLE_RECOVERY_LOOKUP", "").lower() == "true"
+
 # Supabase project
 SUPABASE_URL = _required("SUPABASE_URL")
 SUPABASE_PUBLISHABLE_KEY = _required("SUPABASE_PUBLISHABLE_KEY")  # safe key, same one the app uses

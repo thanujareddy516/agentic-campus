@@ -12,7 +12,7 @@ Endpoints:
     POST /documents     -> upload a PDF / Word / text file into a chat (multipart form)
     POST /admin/users   -> Dean only: create accounts, reset passwords, deactivate
 
-Every POST needs the header:  Authorization: Bearer <user's Supabase access token>
+Every POST except /password-reset needs the header:  Authorization: Bearer <user's Supabase access token>
 """
 
 import logging
@@ -22,7 +22,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app import admin_users, agent, config, documents
+from app import admin_users, agent, config, documents, recovery
 from app.database import ApiError, get_caller
 from app.model import ModelServiceError
 
@@ -98,3 +98,9 @@ def admin_users_endpoint(body: dict = Body(default=None), authorization: str | N
     if not isinstance(body, dict):
         raise ApiError(400, "Send a JSON body")
     return admin_users.handle(caller, body)
+
+
+if config.ENABLE_RECOVERY_LOOKUP:
+    @app.post("/password-reset")
+    def password_reset(request: Request, email: str = Body(embed=True, max_length=254)):
+        return recovery.request_reset(request.client.host if request.client else "unknown", email)

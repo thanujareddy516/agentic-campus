@@ -124,6 +124,61 @@ class UniSphereService {
     return rows.map((row) => Map<String, dynamic>.from(row)).toList();
   }
 
+  Future<List<Map<String, dynamic>>> loadTeacherSubmissionsToReview() async {
+    if (demoMode) return [];
+    final rows = await client!
+        .from('assignment_submissions')
+        .select(
+          'id,assignment_id,submitted_at,'
+          'profiles!assignment_submissions_student_id_fkey(full_name,roll_number),'
+          'assignments!inner(title,courses(code,name))',
+        )
+        .isFilter('grade', null)
+        .order('submitted_at', ascending: false)
+        .limit(30);
+    return rows.map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
+  Future<Map<String, int>> loadCampusSnapshot() async {
+    if (demoMode) {
+      return {'students': 0, 'faculty': 0, 'courses': 0};
+    }
+    final studentsFuture = client!
+        .from('profiles')
+        .select('id')
+        .eq('role', 'student')
+        .eq('is_active', true)
+        .count(CountOption.exact);
+    final facultyFuture = client!
+        .from('profiles')
+        .select('id')
+        .eq('role', 'teacher')
+        .eq('is_active', true)
+        .count(CountOption.exact);
+    final coursesFuture = client!
+        .from('courses')
+        .select('id')
+        .count(CountOption.exact);
+    final counts = await Future.wait([
+      studentsFuture,
+      facultyFuture,
+      coursesFuture,
+    ]);
+    return {
+      'students': counts[0].count,
+      'faculty': counts[1].count,
+      'courses': counts[2].count,
+    };
+  }
+
+  Future<List<Map<String, dynamic>>> loadPendingAccounts() async {
+    if (demoMode) return [];
+    final result = await manageUser({'action': 'list_pending'});
+    return (result['users'] as List? ?? [])
+        .map((row) => Map<String, dynamic>.from(row as Map))
+        .toList();
+  }
+
   Future<List<Map<String, dynamic>>> loadCourseDepartments() async {
     if (demoMode) return [];
     return await client!.from('departments').select('id,code,name').order('name');
@@ -609,6 +664,47 @@ class UniSphereService {
         )
         .order('opened_at', ascending: false);
     return rows.map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
+  Future<List<Map<String, dynamic>>> loadAtRiskStudents({
+    double attendanceThreshold = 0.75,
+  }) async {
+    if (demoMode) return [];
+    final rows = await client!
+        .from('attendance_records')
+        .select(
+          'student_id,status,attendance_sessions(closed_at),'
+          'profiles!attendance_records_student_id_fkey(full_name,roll_number)',
+        );
+    final totals = <String, ({int attended, int recorded, Map profile})>{};
+    for (final row in rows) {
+      final session = row['attendance_sessions'];
+      if (session is! Map || session['closed_at'] == null) continue;
+      final studentId = row['student_id']?.toString();
+      if (studentId == null) continue;
+      final previous = totals[studentId];
+      final profile = row['profiles'] is Map
+          ? Map<String, dynamic>.from(row['profiles'] as Map)
+          : <String, dynamic>{};
+      totals[studentId] = (
+        attended: (previous?.attended ?? 0) + (row['status'] == 'present' ? 1 : 0),
+        recorded: (previous?.recorded ?? 0) + 1,
+        profile: profile.isNotEmpty ? profile : (previous?.profile ?? profile),
+      );
+    }
+    return [
+      for (final entry in totals.entries)
+        if (entry.value.recorded > 0 &&
+            entry.value.attended / entry.value.recorded < attendanceThreshold)
+          {
+            'student_id': entry.key,
+            'full_name': entry.value.profile['full_name'] ?? 'Student',
+            'roll_number': entry.value.profile['roll_number'] ?? '',
+            'attendance_percent':
+                (entry.value.attended / entry.value.recorded * 100).round(),
+          },
+    ]..sort((a, b) =>
+        (a['attendance_percent'] as int).compareTo(b['attendance_percent'] as int));
   }
 
   Future<void> updateAttendanceStatus({

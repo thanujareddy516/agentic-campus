@@ -1760,6 +1760,7 @@ class _DataScreenState extends State<_DataScreen> {
   ) async {
     final requestId = row['id']?.toString();
     if (requestId == null) return;
+    final reviewNote = TextEditingController();
     final accepted = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -1768,8 +1769,32 @@ class _DataScreenState extends State<_DataScreen> {
               ? 'Cancel this request?'
               : '${decision == 'approved' ? 'Approve' : 'Reject'} this request?',
         ),
-        content: Text(
-          '${_nested(row, 'profiles', 'full_name', 'Student')} • ${_date(row['from_date'])} to ${_date(row['to_date'])}',
+        content: SizedBox(
+          width: 440,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${_nested(row, 'profiles', 'full_name', 'Student')} • ${_date(row['from_date'])} to ${_date(row['to_date'])}',
+              ),
+              if (decision != 'cancel') ...[
+                const SizedBox(height: 16),
+                TextField(
+                  controller: reviewNote,
+                  maxLines: 3,
+                  maxLength: 300,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: const InputDecoration(
+                    labelText: 'Review note (optional)',
+                    hintText: 'Add a note for the student',
+                    alignLabelWithHint: true,
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -1783,7 +1808,10 @@ class _DataScreenState extends State<_DataScreen> {
         ],
       ),
     );
-    if (accepted != true) return;
+    if (accepted != true) {
+      reviewNote.dispose();
+      return;
+    }
     try {
       if (decision == 'cancel') {
         await widget.service.cancelLeaveRequest(requestId);
@@ -1791,6 +1819,7 @@ class _DataScreenState extends State<_DataScreen> {
         await widget.service.reviewLeaveRequest(
           requestId: requestId,
           decision: decision,
+          note: reviewNote.text.trim().isEmpty ? null : reviewNote.text.trim(),
         );
       }
       if (!mounted) return;
@@ -1808,6 +1837,8 @@ class _DataScreenState extends State<_DataScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(_messageFor(error))));
+    } finally {
+      reviewNote.dispose();
     }
   }
 

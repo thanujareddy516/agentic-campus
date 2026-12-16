@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/unisphere_service.dart';
+import 'dashboard_role_panels.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({
@@ -27,7 +28,6 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   late final Future<List<Map<String, dynamic>>> _timetable;
   late final Future<List<Map<String, dynamic>>> _assignments;
-  late final Future<List<Map<String, dynamic>>> _roleCourses;
   bool _showClassOverview = true;
   bool _showScheduleAndWork = true;
 
@@ -39,10 +39,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _timetable = widget.service.loadTimetable(_role);
     _assignments = widget.service.demoMode
         ? Future.value(<Map<String, dynamic>>[])
-        : widget.service.loadAssignments();
-    _roleCourses = _role == 'student'
-        ? Future.value(<Map<String, dynamic>>[])
-        : widget.service.loadMyCourses(_role);
+        : _role == 'student'
+        ? widget.service.loadAssignments()
+        : Future.value(<Map<String, dynamic>>[]);
     _loadDashboardPreferences();
   }
 
@@ -130,13 +129,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       child: Row(
                         children: [
                           Expanded(
-                            child: Text(
-                              'Welcome back, $greetingName!',
-                              style: theme.textTheme.headlineMedium?.copyWith(
-                                fontSize: 36,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -1.1,
-                                color: theme.colorScheme.onSurface,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                'Welcome back, $greetingName!',
+                                maxLines: 1,
+                                softWrap: false,
+                                style: theme.textTheme.headlineMedium?.copyWith(
+                                  fontSize: wide ? 36 : 28,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -1.1,
+                                  color: theme.colorScheme.onSurface,
+                                ),
                               ),
                             ),
                           ),
@@ -176,40 +181,196 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               ),
                             ),
                           ],
-                          const SizedBox(width: 8),
-                          IconButton.filledTonal(
-                            tooltip: 'Customize dashboard',
-                            onPressed: _customizeDashboard,
-                            icon: const Icon(Icons.dashboard_customize_outlined),
-                          ),
+                          if (_role == 'student') ...[
+                            const SizedBox(width: 8),
+                            IconButton.filledTonal(
+                              tooltip: 'Customize dashboard',
+                              onPressed: _customizeDashboard,
+                              icon: const Icon(
+                                Icons.dashboard_customize_outlined,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    _EntranceCard(delay: 1, child: _aiCard(context)),
-                    if (_role != 'student') ...[
+                    if (_role == 'student') ...[
                       const SizedBox(height: 10),
-                      _progressCard(context),
-                    ],
-                    if (_showClassOverview) ...[
+                      _EntranceCard(delay: 1, child: _aiCard(context)),
+                      if (_showClassOverview) ...[
+                        const SizedBox(height: 14),
+                        if (wide)
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                flex: 165,
+                                child: _EntranceCard(
+                                  delay: 2,
+                                  child: _attendanceCard(context),
+                                ),
+                              ),
+                              const SizedBox(width: 16),
+                              Expanded(
+                                flex: 75,
+                                child: _EntranceCard(
+                                  delay: 3,
+                                  child: _nextClassCard(context),
+                                ),
+                              ),
+                            ],
+                          )
+                        else ...[
+                          _EntranceCard(
+                            delay: 2,
+                            child: _attendanceCard(context),
+                          ),
+                          const SizedBox(height: 14),
+                          _EntranceCard(
+                            delay: 3,
+                            child: _nextClassCard(context),
+                          ),
+                        ],
+                      ],
+                      if (_showScheduleAndWork) ...[
+                        const SizedBox(height: 16),
+                        if (wide)
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                flex: 165,
+                                child: _EntranceCard(
+                                  delay: 4,
+                                  child: _scheduleCard(context),
+                                ),
+                              ),
+                              const SizedBox(width: 16),
+                              Expanded(
+                                flex: 75,
+                                child: _EntranceCard(
+                                  delay: 5,
+                                  child: _dueSoonCard(context),
+                                ),
+                              ),
+                            ],
+                          )
+                        else ...[
+                          _EntranceCard(
+                            delay: 4,
+                            child: _scheduleCard(context),
+                          ),
+                          const SizedBox(height: 14),
+                          _EntranceCard(
+                            delay: 5,
+                            child: _dueSoonCard(context),
+                          ),
+                        ],
+                      ],
+                    ] else if (_role == 'teacher') ...[
+                      const SizedBox(height: 10),
+                      _EntranceCard(delay: 1, child: _aiCard(context)),
+                      const SizedBox(height: 14),
+                      _EntranceCard(
+                        delay: 2,
+                        child: _attendanceCard(context),
+                      ),
+                      const SizedBox(height: 16),
+                      if (wide)
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: _EntranceCard(
+                                delay: 3,
+                                child: TeacherSubmissionsPanel(
+                                  service: widget.service,
+                                  onOpenCoursework: () =>
+                                      widget.onOpenPage('Coursework'),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: _EntranceCard(
+                                delay: 4,
+                                child: _scheduleCard(context),
+                              ),
+                            ),
+                          ],
+                        )
+                      else ...[
+                        _EntranceCard(
+                          delay: 3,
+                          child: TeacherSubmissionsPanel(
+                            service: widget.service,
+                            onOpenCoursework: () =>
+                                widget.onOpenPage('Coursework'),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        _EntranceCard(delay: 4, child: _scheduleCard(context)),
+                      ],
+                    ] else ...[
+                      const SizedBox(height: 10),
+                      _EntranceCard(delay: 1, child: _aiCard(context)),
                       const SizedBox(height: 14),
                       if (wide)
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Expanded(
-                              flex: 165,
-                              child: _EntranceCard(
-                                delay: 2,
-                                child: _attendanceCard(context),
+                              child: Column(
+                                children: [
+                                  _EntranceCard(
+                                    delay: 2,
+                                    child: CampusSnapshotPanel(
+                                      service: widget.service,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 14),
+                                  _EntranceCard(
+                                    delay: 3,
+                                    child: PendingLeaveRequestsPanel(
+                                      service: widget.service,
+                                      onOpenLeave: () =>
+                                          widget.onOpenPage('Leave'),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 14),
+                                  _EntranceCard(
+                                    delay: 4,
+                                    child: PendingApprovalsPanel(
+                                      service: widget.service,
+                                      onOpenAccounts: () =>
+                                          widget.onOpenPage('Manage Accounts'),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                             const SizedBox(width: 16),
                             Expanded(
-                              flex: 75,
-                              child: _EntranceCard(
-                                delay: 3,
-                                child: _nextClassCard(context),
+                              child: Column(
+                                children: [
+                                  _EntranceCard(
+                                    delay: 2,
+                                    child: AcademicCalendarPanel(
+                                      timetable: _timetable,
+                                      onOpenTimetable: () =>
+                                          widget.onOpenPage('Timetable'),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 14),
+                                  _EntranceCard(
+                                    delay: 3,
+                                    child: AtRiskStudentsPanel(
+                                      service: widget.service,
+                                      onOpenAttendance: () =>
+                                          widget.onOpenPage('Attendance'),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
@@ -217,39 +378,45 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       else ...[
                         _EntranceCard(
                           delay: 2,
-                          child: _attendanceCard(context),
+                          child: CampusSnapshotPanel(service: widget.service),
                         ),
                         const SizedBox(height: 14),
-                        _EntranceCard(delay: 3, child: _nextClassCard(context)),
+                        _EntranceCard(
+                          delay: 3,
+                          child: AcademicCalendarPanel(
+                            timetable: _timetable,
+                            onOpenTimetable: () =>
+                                widget.onOpenPage('Timetable'),
+                          ),
+                        ),
                       ],
-                    ],
-                    if (_showScheduleAndWork) ...[
-                      const SizedBox(height: 16),
-                      if (wide)
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              flex: 165,
-                              child: _EntranceCard(
-                                delay: 4,
-                                child: _scheduleCard(context),
-                              ),
-                            ),
-                            const SizedBox(width: 16),
-                            Expanded(
-                              flex: 75,
-                              child: _EntranceCard(
-                                delay: 5,
-                                child: _dueSoonCard(context),
-                              ),
-                            ),
-                          ],
-                        )
-                      else ...[
-                        _EntranceCard(delay: 4, child: _scheduleCard(context)),
+                      const SizedBox(height: 14),
+                      if (!wide) ...[
+                        _EntranceCard(
+                          delay: 4,
+                          child: PendingLeaveRequestsPanel(
+                            service: widget.service,
+                            onOpenLeave: () => widget.onOpenPage('Leave'),
+                          ),
+                        ),
                         const SizedBox(height: 14),
-                        _EntranceCard(delay: 5, child: _dueSoonCard(context)),
+                        _EntranceCard(
+                          delay: 5,
+                          child: AtRiskStudentsPanel(
+                            service: widget.service,
+                            onOpenAttendance: () =>
+                                widget.onOpenPage('Attendance'),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        _EntranceCard(
+                          delay: 6,
+                          child: PendingApprovalsPanel(
+                            service: widget.service,
+                            onOpenAccounts: () =>
+                                widget.onOpenPage('Manage Accounts'),
+                          ),
+                        ),
                       ],
                     ],
                   ],
@@ -309,7 +476,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
               onTap: () => widget.onOpenAi(null),
               style: theme.textTheme.bodyMedium,
               decoration: InputDecoration(
-                hintText: 'Ask about courses, assignments, or campus…',
+                hintText: switch (_role) {
+                  'teacher' => 'Ask about teaching, coursework, or your classes…',
+                  'admin' => 'Ask about campus operations, courses, or student services…',
+                  _ => 'Ask about courses, assignments, or campus…',
+                },
                 hintStyle: theme.textTheme.titleMedium?.copyWith(
                   fontSize: 17,
                   color: theme.colorScheme.onSurfaceVariant,
@@ -334,47 +505,52 @@ class _DashboardScreenState extends State<DashboardScreen> {
               runSpacing: 8,
               children: [
                 _PromptChip(
-                  label: 'Plan my study time',
-                  onTap: () => widget.onOpenAi('Plan my study time'),
+                  label: switch (_role) {
+                    'teacher' => 'Plan a lesson',
+                    'admin' => 'Review campus updates',
+                    _ => 'Plan my study time',
+                  },
+                  onTap: () => widget.onOpenAi(
+                    switch (_role) {
+                      'teacher' => 'Help me plan a lesson',
+                      'admin' => 'Summarize important campus updates',
+                      _ => 'Plan my study time',
+                    },
+                  ),
                 ),
                 _PromptChip(
-                  label: 'Summarize course notes',
-                  onTap: () => widget.onOpenAi('Summarize course notes'),
+                  label: switch (_role) {
+                    'teacher' => 'Prepare class materials',
+                    'admin' => 'Draft an announcement',
+                    _ => 'Summarize course notes',
+                  },
+                  onTap: () => widget.onOpenAi(
+                    switch (_role) {
+                      'teacher' => 'Help me prepare class materials',
+                      'admin' => 'Help me draft a campus announcement',
+                      _ => 'Summarize course notes',
+                    },
+                  ),
                 ),
                 _PromptChip(
-                  label: 'Check upcoming work',
-                  onTap: () => widget.onOpenAi('Check upcoming work'),
+                  label: switch (_role) {
+                    'teacher' => 'Create assignment ideas',
+                    'admin' => 'Summarize campus data',
+                    _ => 'Check upcoming work',
+                  },
+                  onTap: () => widget.onOpenAi(
+                    switch (_role) {
+                      'teacher' => 'Suggest assignment ideas for my course',
+                      'admin' => 'Help me understand campus data and trends',
+                      _ => 'Check upcoming work',
+                    },
+                  ),
                 ),
               ],
             ),
           ],
         ),
       ),
-    );
-  }
-
-  Widget _progressCard(BuildContext context) {
-    return FutureBuilder<List<Map<String, dynamic>>>(
-      future: _roleCourses,
-      builder: (context, snapshot) {
-        final count = snapshot.data?.length;
-        return _ProgressSummary(
-          icon: _role == 'teacher'
-              ? Icons.menu_book_outlined
-              : Icons.account_balance_outlined,
-          title: _role == 'teacher' ? 'Teaching overview' : 'Campus overview',
-          value: count == null ? (snapshot.hasError ? '—' : '…') : '$count',
-          detail: snapshot.hasError
-              ? 'Course information is temporarily unavailable.'
-              : _role == 'teacher'
-              ? 'Courses connected to your teaching account'
-              : 'Courses available in the campus workspace',
-          progress: null,
-          onTap: () => widget.onOpenPage(
-            _role == 'admin' ? 'Courses & Sections' : 'My Courses',
-          ),
-        );
-      },
     );
   }
 
@@ -635,14 +811,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Today’s schedule',
+            _role == 'teacher'
+                ? 'Today’s teaching schedule'
+                : 'Today’s schedule',
             style: theme.textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.w700,
             ),
           ),
           const SizedBox(height: 4),
           Text(
-            'A clear view of your day',
+            _role == 'teacher'
+                ? 'Classes assigned to your teaching account'
+                : 'A clear view of your day',
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -739,100 +919,6 @@ class _SurfaceCard extends StatelessWidget {
       child: Padding(padding: const EdgeInsets.all(22), child: child),
     ),
   );
-}
-
-class _ProgressSummary extends StatelessWidget {
-  const _ProgressSummary({
-    required this.icon,
-    required this.title,
-    required this.value,
-    required this.detail,
-    required this.progress,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String value;
-  final String detail;
-  final double? progress;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Card(
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-          child: Row(
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: colors.primaryContainer,
-                  borderRadius: BorderRadius.circular(13),
-                ),
-                child: Icon(icon, color: colors.primary),
-              ),
-              const SizedBox(width: 13),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: Theme.of(context).textTheme.titleSmall
-                          ?.copyWith(fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      detail,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall
-                          ?.copyWith(color: colors.onSurfaceVariant),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 14),
-              if (progress != null)
-                SizedBox(
-                  width: 46,
-                  height: 46,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      CircularProgressIndicator(
-                        value: progress,
-                        strokeWidth: 4,
-                      ),
-                      Text(
-                        value,
-                        style: Theme.of(context).textTheme.labelSmall
-                            ?.copyWith(fontWeight: FontWeight.w800),
-                      ),
-                    ],
-                  ),
-                )
-              else
-                Text(
-                  value,
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    color: colors.primary,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class _HelpfulEmptyState extends StatelessWidget {

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../services/unisphere_service.dart';
 import '../widgets/attendance_signal.dart';
+import '../widgets/metal_fx.dart';
 import '../widgets/motion.dart';
 import 'bluetooth_ready.dart';
 import 'manual_attendance_screen.dart';
@@ -307,10 +308,12 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
                 child: const Text('Stop recording'),
               )
             else
-              FilledButton(
-                key: widget.actionTourKey,
-                onPressed: _courseId == null || _starting ? null : _start,
-                child: const Text('Record attendance'),
+              MetalFx(
+                child: FilledButton(
+                  key: widget.actionTourKey,
+                  onPressed: _courseId == null || _starting ? null : _start,
+                  child: const Text('Record attendance'),
+                ),
               ),
             const SizedBox(height: 12),
             OutlinedButton.icon(

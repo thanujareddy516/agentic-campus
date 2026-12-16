@@ -2,11 +2,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../widgets/univerze_brand.dart';
+import '../widgets/metal_fx.dart';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-const navy = Color(0xFF171725);
-const blue = Color(0xFF6C5CE7);
+const navy = Color(0xFF14233D);
+const blue = Color(0xFF2856A6);
 
 class SignInScreen extends StatefulWidget {
   const SignInScreen({super.key, required this.url, required this.publicKey});
@@ -17,26 +18,15 @@ class SignInScreen extends StatefulWidget {
   State<SignInScreen> createState() => _SignInScreenState();
 }
 
-class _SignInScreenState extends State<SignInScreen>
-    with SingleTickerProviderStateMixin {
+class _SignInScreenState extends State<SignInScreen> {
   final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _confirm = TextEditingController();
-  late final AnimationController _motion;
   bool _loading = false;
   bool _signUp = false; // false = Sign in, true = Create account
   String? _error;
   String? _info;
-
-  @override
-  void initState() {
-    super.initState();
-    _motion = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 2200),
-    )..repeat(reverse: true);
-  }
 
   void _switchMode() => setState(() {
     _signUp = !_signUp;
@@ -156,36 +146,10 @@ class _SignInScreenState extends State<SignInScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    AnimatedBuilder(
-                      animation: _motion,
-                      builder: (context, child) {
-                        final phase = Curves.easeInOut.transform(_motion.value);
-                        return SizedBox(
-                          width: 76,
-                          height: 76,
-                          child: Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              Container(
-                                width: 54 + phase * 8,
-                                height: 54 + phase * 8,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: Theme.of(context).colorScheme.primary
-                                        .withValues(alpha: .14 + phase * .12),
-                                  ),
-                                ),
-                              ),
-                              Transform.translate(
-                                offset: Offset(0, -2 * phase),
-                                child: child,
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                      child: const UniverzeLogoMark(size: 62),
+                    const SizedBox(
+                      width: 76,
+                      height: 76,
+                      child: Center(child: UniverzeLogoMark(size: 62)),
                     ),
                     const SizedBox(height: 12),
                     Text(
@@ -306,23 +270,29 @@ class _SignInScreenState extends State<SignInScreen>
                       ),
                     ],
                     const SizedBox(height: 20),
-                    FilledButton.icon(
-                      onPressed: _loading ? null : _submit,
-                      icon: _loading
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : Icon(_signUp ? Icons.person_add_alt : Icons.login),
-                      label: Text(
-                        _loading
-                            ? 'Please wait…'
-                            : (_signUp ? 'Create account' : 'Sign in'),
-                      ),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: blue,
-                        padding: const EdgeInsets.symmetric(vertical: 15),
+                    MetalFx(
+                      child: FilledButton.icon(
+                        onPressed: _loading ? null : _submit,
+                        icon: _loading
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : Icon(
+                                _signUp ? Icons.person_add_alt : Icons.login,
+                              ),
+                        label: Text(
+                          _loading
+                              ? 'Please wait…'
+                              : (_signUp ? 'Create account' : 'Sign in'),
+                        ),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: blue,
+                          padding: const EdgeInsets.symmetric(vertical: 15),
+                        ),
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -350,7 +320,6 @@ class _SignInScreenState extends State<SignInScreen>
     _email.dispose();
     _password.dispose();
     _confirm.dispose();
-    _motion.dispose();
     super.dispose();
   }
 }

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../services/unisphere_service.dart';
 import '../widgets/attendance_signal.dart';
+import '../widgets/metal_fx.dart';
 import '../widgets/motion.dart';
 import 'bluetooth_ready.dart';
 import 'roll_beacon.dart';
@@ -260,16 +261,20 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
                       ? SizedBox(
                           key: const ValueKey('attendance-start'),
                           width: double.infinity,
-                          child: FilledButton.icon(
-                            key: widget.actionTourKey,
-                            onPressed: roll == null || _preparingBluetooth
-                                ? null
-                                : _start,
-                            icon: const Icon(Icons.bluetooth_searching_rounded),
-                            label: const Text('Start broadcasting'),
-                            style: FilledButton.styleFrom(
-                              foregroundColor: Colors.white,
-                              minimumSize: const Size.fromHeight(52),
+                          child: MetalFx(
+                            child: FilledButton.icon(
+                              key: widget.actionTourKey,
+                              onPressed: roll == null || _preparingBluetooth
+                                  ? null
+                                  : _start,
+                              icon: const Icon(
+                                Icons.bluetooth_searching_rounded,
+                              ),
+                              label: const Text('Start broadcasting'),
+                              style: FilledButton.styleFrom(
+                                foregroundColor: Colors.white,
+                                minimumSize: const Size.fromHeight(52),
+                              ),
                             ),
                           ),
                         )
@@ -283,36 +288,38 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
                               label: const Text('Stop broadcasting'),
                             ),
                             const SizedBox(height: 10),
-                            FilledButton.icon(
-                              onPressed:
-                                  _sending ||
-                                      _requestDelivered ||
-                                      _preparingBluetooth
-                                  ? null
-                                  : _checkIn,
-                              icon: _sending
-                                  ? const SizedBox(
-                                      width: 18,
-                                      height: 18,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
+                            MetalFx(
+                              child: FilledButton.icon(
+                                onPressed:
+                                    _sending ||
+                                        _requestDelivered ||
+                                        _preparingBluetooth
+                                    ? null
+                                    : _checkIn,
+                                icon: _sending
+                                    ? const SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : Icon(
+                                        _requestDelivered
+                                            ? Icons.check_rounded
+                                            : Icons.send_rounded,
                                       ),
-                                    )
-                                  : Icon(
-                                      _requestDelivered
-                                          ? Icons.check_rounded
-                                          : Icons.send_rounded,
-                                    ),
-                              label: Text(
-                                _sending
-                                    ? 'Sending confirmation...'
-                                    : _requestDelivered
-                                    ? 'Check-in sent to teacher'
-                                    : 'Confirm attendance with teacher',
-                              ),
-                              style: FilledButton.styleFrom(
-                                foregroundColor: Colors.white,
-                                minimumSize: const Size.fromHeight(52),
+                                label: Text(
+                                  _sending
+                                      ? 'Sending confirmation...'
+                                      : _requestDelivered
+                                      ? 'Check-in sent to teacher'
+                                      : 'Confirm attendance with teacher',
+                                ),
+                                style: FilledButton.styleFrom(
+                                  foregroundColor: Colors.white,
+                                  minimumSize: const Size.fromHeight(52),
+                                ),
                               ),
                             ),
                           ],

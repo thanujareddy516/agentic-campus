@@ -1,10 +1,7 @@
-import 'dart:math' as math;
-
 // ignore: deprecated_member_use
 import 'package:material_ui/material_ui.dart';
 
 import '../services/unisphere_service.dart';
-import '../widgets/motion.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({
@@ -18,7 +15,7 @@ class DashboardScreen extends StatefulWidget {
 
   final Map<String, dynamic> profile;
   final UniSphereService service;
-  final VoidCallback onOpenAi;
+  final ValueChanged<String?> onOpenAi;
   final VoidCallback onOpenAttendance;
   final ValueChanged<String> onOpenPage;
 
@@ -26,12 +23,7 @@ class DashboardScreen extends StatefulWidget {
   State<DashboardScreen> createState() => _DashboardScreenState();
 }
 
-class _DashboardScreenState extends State<DashboardScreen>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _aiMotion = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 7),
-  )..repeat(reverse: true);
+class _DashboardScreenState extends State<DashboardScreen> {
   late final Future<List<Map<String, dynamic>>> _timetable;
   late final Future<List<Map<String, dynamic>>> _assignments;
 
@@ -44,12 +36,6 @@ class _DashboardScreenState extends State<DashboardScreen>
     _assignments = widget.service.demoMode
         ? Future.value(<Map<String, dynamic>>[])
         : widget.service.loadAssignments();
-  }
-
-  @override
-  void dispose() {
-    _aiMotion.dispose();
-    super.dispose();
   }
 
   @override
@@ -193,99 +179,91 @@ class _DashboardScreenState extends State<DashboardScreen>
   Widget _aiCard(BuildContext context) {
     final theme = Theme.of(context);
     final primary = theme.colorScheme.primary;
-    return AnimatedBuilder(
-      animation: _aiMotion,
-      builder: (context, _) {
-        final phase = _aiMotion.value;
-        return Card(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              gradient: LinearGradient(
-                colors: [
-                  primary.withValues(alpha: 0.075 + phase * 0.035),
-                  theme.colorScheme.secondary.withValues(
-                    alpha: 0.025 + phase * 0.015,
-                  ),
-                  theme.colorScheme.surface,
-                ],
-                begin: Alignment(-1 + phase * .24, -1),
-                end: Alignment(1 - phase * .24, 1),
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    return Card(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          gradient: LinearGradient(
+            colors: [
+              primary.withValues(alpha: 0.055),
+              theme.colorScheme.surface,
+              theme.colorScheme.surface,
+            ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                Row(
-                  children: [
-                    const _PulseIndicator(),
-                    const SizedBox(width: 12),
-                    Text(
-                      'AI assistant',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const Spacer(),
-                    Text(
-                      'Ready to help',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  readOnly: true,
-                  onTap: widget.onOpenAi,
-                  style: theme.textTheme.bodyMedium,
-                  decoration: InputDecoration(
-                    hintText: 'Ask about courses, assignments, or campus…',
-                    hintStyle: theme.textTheme.titleMedium?.copyWith(
-                      fontSize: 17,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 15,
-                    ),
-                    suffixIcon: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: IconButton.filled(
-                        tooltip: 'Open AI Assistant',
-                        onPressed: widget.onOpenAi,
-                        icon: const Icon(Icons.arrow_upward_rounded),
-                      ),
-                    ),
+                const _PulseIndicator(),
+                const SizedBox(width: 12),
+                Text(
+                  'AI assistant',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 8,
-                  children: [
-                    _PromptChip(
-                      label: 'Plan my study time',
-                      onTap: widget.onOpenAi,
-                    ),
-                    _PromptChip(
-                      label: 'Summarize course notes',
-                      onTap: widget.onOpenAi,
-                    ),
-                    _PromptChip(
-                      label: 'Check upcoming work',
-                      onTap: widget.onOpenAi,
-                    ),
-                  ],
+                const Spacer(),
+                Text(
+                  'Ready to help',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ],
             ),
-          ),
-        );
-      },
+            const SizedBox(height: 12),
+            TextField(
+              readOnly: true,
+              onTap: () => widget.onOpenAi(null),
+              style: theme.textTheme.bodyMedium,
+              decoration: InputDecoration(
+                hintText: 'Ask about courses, assignments, or campus…',
+                hintStyle: theme.textTheme.titleMedium?.copyWith(
+                  fontSize: 17,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 15,
+                ),
+                suffixIcon: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: IconButton.filled(
+                    tooltip: 'Open AI Assistant',
+                    onPressed: () => widget.onOpenAi(null),
+                    icon: const Icon(Icons.arrow_upward_rounded),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              children: [
+                _PromptChip(
+                  label: 'Plan my study time',
+                  onTap: () => widget.onOpenAi('Plan my study time'),
+                ),
+                _PromptChip(
+                  label: 'Summarize course notes',
+                  onTap: () => widget.onOpenAi('Summarize course notes'),
+                ),
+                _PromptChip(
+                  label: 'Check upcoming work',
+                  onTap: () => widget.onOpenAi('Check upcoming work'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -579,9 +557,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                 );
               }
               return Column(
-                children: [
-                  ...staggeredWidgets(rows, (row) => _ScheduleItem(entry: row)),
-                ],
+                children: rows.map((row) => _ScheduleItem(entry: row)).toList(),
               );
             },
           ),
@@ -629,12 +605,9 @@ class _DashboardScreenState extends State<DashboardScreen>
                 );
               }
               return Column(
-                children: [
-                  ...staggeredWidgets(
-                    rows,
-                    (row) => _AssignmentItem(assignment: row),
-                  ),
-                ],
+                children: rows
+                    .map((row) => _AssignmentItem(assignment: row))
+                    .toList(),
               );
             },
           ),
@@ -660,124 +633,34 @@ class _SurfaceCard extends StatelessWidget {
   );
 }
 
-class _EntranceCard extends StatefulWidget {
+class _EntranceCard extends StatelessWidget {
   const _EntranceCard({required this.child, required this.delay});
   final Widget child;
   final int delay;
 
   @override
-  State<_EntranceCard> createState() => _EntranceCardState();
+  Widget build(BuildContext context) =>
+      KeyedSubtree(key: ValueKey('dashboard-card-$delay'), child: child);
 }
 
-class _EntranceCardState extends State<_EntranceCard> {
-  bool _visible = false;
-  bool _hovered = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      await Future<void>.delayed(Duration(milliseconds: widget.delay * 100));
-      if (mounted) setState(() => _visible = true);
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) => MouseRegion(
-    onEnter: (_) => setState(() => _hovered = true),
-    onExit: (_) => setState(() => _hovered = false),
-    child: AnimatedScale(
-      scale: _hovered ? 1.003 : 1,
-      duration: const Duration(milliseconds: 180),
-      curve: Curves.easeOut,
-      child: AnimatedSlide(
-        offset: _visible ? Offset.zero : const Offset(0, 0.035),
-        duration: const Duration(milliseconds: 440),
-        curve: Curves.easeOutCubic,
-        child: AnimatedOpacity(
-          opacity: _visible ? 1 : 0,
-          duration: const Duration(milliseconds: 440),
-          curve: Curves.easeOut,
-          child: AnimatedSlide(
-            offset: _hovered ? const Offset(0, -0.006) : Offset.zero,
-            duration: const Duration(milliseconds: 180),
-            curve: Curves.easeOut,
-            child: widget.child,
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-class _PulseIndicator extends StatefulWidget {
+class _PulseIndicator extends StatelessWidget {
   const _PulseIndicator();
-
-  @override
-  State<_PulseIndicator> createState() => _PulseIndicatorState();
-}
-
-class _PulseIndicatorState extends State<_PulseIndicator>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1100),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
     final color = Theme.of(context).brightness == Brightness.dark
         ? const Color(0xFF70C6A8)
         : const Color(0xFF2F967B);
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, _) {
-        final pulse = Curves.easeInOut.transform(_controller.value);
-        return Container(
-          width: 12,
-          height: 12,
-          decoration: BoxDecoration(
-            color: color,
-            shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color: color.withValues(alpha: 0.14 + pulse * 0.22),
-                blurRadius: 4 + pulse * 8,
-                spreadRadius: pulse * 2,
-              ),
-            ],
-          ),
-        );
-      },
+    return Container(
+      width: 12,
+      height: 12,
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
     );
   }
 }
 
-class _BeaconPulse extends StatefulWidget {
+class _BeaconPulse extends StatelessWidget {
   const _BeaconPulse();
-
-  @override
-  State<_BeaconPulse> createState() => _BeaconPulseState();
-}
-
-class _BeaconPulseState extends State<_BeaconPulse>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 2200),
-  )..repeat();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -787,52 +670,31 @@ class _BeaconPulseState extends State<_BeaconPulse>
       child: SizedBox(
         width: 104,
         height: 104,
-        child: AnimatedBuilder(
-          animation: _controller,
-          builder: (context, _) {
-            final phase = _controller.value;
-            final pulse = (1 + math.sin(phase * math.pi * 2)) / 2;
-            return Stack(
-              alignment: Alignment.center,
-              children: [
-                Container(
-                  width: 94,
-                  height: 94,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: colors.primary.withValues(alpha: .15),
-                    ),
-                  ),
-                ),
-                Transform.scale(
-                  scale: 1 + pulse * .035,
-                  child: Container(
-                    width: 64,
-                    height: 64,
-                    decoration: BoxDecoration(
-                      color: colors.primaryContainer,
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: colors.primary.withValues(
-                            alpha: .12 + pulse * .12,
-                          ),
-                          blurRadius: 16 + pulse * 7,
-                          spreadRadius: 1 + pulse * 2,
-                        ),
-                      ],
-                    ),
-                    child: Icon(
-                      Icons.bluetooth_searching_rounded,
-                      color: colors.primary,
-                      size: 32,
-                    ),
-                  ),
-                ),
-              ],
-            );
-          },
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Container(
+              width: 94,
+              height: 94,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: colors.outlineVariant),
+              ),
+            ),
+            Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                color: colors.primaryContainer,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.bluetooth_searching_rounded,
+                color: colors.primary,
+                size: 32,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -884,32 +746,29 @@ class _PromptChipState extends State<_PromptChip> {
       onPointerCancel: (_) => setState(() => _pressed = false),
       child: AnimatedScale(
         scale: _pressed
-            ? .96
+            ? .98
             : _hovered
-            ? 1.025
+            ? 1.01
             : 1,
-        duration: const Duration(milliseconds: 160),
-        curve: Curves.easeOutBack,
-        child: AnimatedSlide(
-          offset: _hovered ? const Offset(0, -0.04) : Offset.zero,
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOut,
-          child: OutlinedButton(
-            onPressed: widget.onTap,
-            style: OutlinedButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.surface
-                  .withValues(alpha: 0.72),
-              side: BorderSide(
-                color: _hovered
-                    ? Theme.of(context).colorScheme.primary
-                    : Theme.of(context).colorScheme.outlineVariant,
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              shape: const StadiumBorder(),
-              textStyle: Theme.of(context).textTheme.labelSmall,
+        duration: const Duration(milliseconds: 140),
+        curve: Curves.easeOutCubic,
+        child: OutlinedButton(
+          onPressed: widget.onTap,
+          style: OutlinedButton.styleFrom(
+            backgroundColor: Theme.of(context).colorScheme.surface
+                .withValues(alpha: 0.72),
+            side: BorderSide(
+              color: _hovered
+                  ? Theme.of(context).colorScheme.primary
+                  : Theme.of(context).colorScheme.outlineVariant,
             ),
-            child: Text(widget.label),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            textStyle: Theme.of(context).textTheme.labelSmall,
           ),
+          child: Text(widget.label),
         ),
       ),
     ),

@@ -13,6 +13,7 @@ import 'coursework_screen.dart';
 import 'role_course_screens.dart';
 import 'timetable_editor_screen.dart';
 import '../widgets/motion.dart';
+import '../widgets/metal_fx.dart';
 
 class FeatureScreen extends StatelessWidget {
   const FeatureScreen({
@@ -22,6 +23,7 @@ class FeatureScreen extends StatelessWidget {
     this.onNavigate,
     this.assistantComposerTourKey,
     this.attendanceActionTourKey,
+    this.initialPrompt,
     super.key,
   });
 
@@ -33,13 +35,11 @@ class FeatureScreen extends StatelessWidget {
   final ValueChanged<String>? onNavigate;
   final GlobalKey? assistantComposerTourKey;
   final GlobalKey? attendanceActionTourKey;
+  final String? initialPrompt;
 
   @override
   Widget build(BuildContext context) {
-    return PageEntrance(
-      key: ValueKey('feature-page-$page'),
-      child: _buildPage(context),
-    );
+    return _buildPage(context);
   }
 
   Widget _buildPage(BuildContext context) {
@@ -56,6 +56,7 @@ class FeatureScreen extends StatelessWidget {
         role: profile['role']?.toString() ?? 'student',
         onNavigate: onNavigate,
         composerTourKey: assistantComposerTourKey,
+        initialPrompt: initialPrompt,
       );
     }
     if (page == 'My Students') {
@@ -97,7 +98,12 @@ class FeatureScreen extends StatelessWidget {
         message: 'This backend does not currently provide an endpoint or database table for this feature.',
       );
     }
-    return _DataScreen(page: page, profile: profile, service: service);
+    return _DataScreen(
+      page: page,
+      profile: profile,
+      service: service,
+      onNavigate: onNavigate,
+    );
   }
 }
 
@@ -581,12 +587,14 @@ class AiAssistantScreen extends StatefulWidget {
     required this.role,
     this.onNavigate,
     this.composerTourKey,
+    this.initialPrompt,
     super.key,
   });
   final UniSphereService service;
   final String role;
   final ValueChanged<String>? onNavigate;
   final GlobalKey? composerTourKey;
+  final String? initialPrompt;
 
   @override
   State<AiAssistantScreen> createState() => _AiAssistantScreenState();
@@ -611,10 +619,27 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   @override
   void initState() {
     super.initState();
+    final prompt = widget.initialPrompt?.trim();
+    if (prompt != null && prompt.isNotEmpty) _message.text = prompt;
     _composerFocus.addListener(() {
       if (mounted) setState(() => _composerActive = _composerFocus.hasFocus);
     });
     _loadConversations();
+  }
+
+  @override
+  void didUpdateWidget(covariant AiAssistantScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final prompt = widget.initialPrompt?.trim();
+    if (prompt != null &&
+        prompt.isNotEmpty &&
+        prompt != oldWidget.initialPrompt) {
+      _message.value = TextEditingValue(
+        text: prompt,
+        selection: TextSelection.collapsed(offset: prompt.length),
+      );
+      _composerFocus.requestFocus();
+    }
   }
 
   Future<void> _loadConversations() async {
@@ -1159,26 +1184,36 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  IconButton.filled(
-                    tooltip: 'Send message',
-                    onPressed: _sending ? null : _send,
-                    icon: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 180),
-                      transitionBuilder: (child, animation) => ScaleTransition(
-                        scale: animation,
-                        child: FadeTransition(opacity: animation, child: child),
-                      ),
-                      child: _sending
-                          ? const SizedBox(
-                              key: ValueKey('assistant-sending'),
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(
-                              Icons.arrow_upward,
-                              key: ValueKey('assistant-send'),
+                  MetalFx(
+                    variant: MetalVariant.circle,
+                    innerShadow: true,
+                    child: IconButton.filled(
+                      tooltip: 'Send message',
+                      onPressed: _sending ? null : _send,
+                      icon: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 180),
+                        transitionBuilder: (child, animation) =>
+                            ScaleTransition(
+                              scale: animation,
+                              child: FadeTransition(
+                                opacity: animation,
+                                child: child,
+                              ),
                             ),
+                        child: _sending
+                            ? const SizedBox(
+                                key: ValueKey('assistant-sending'),
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(
+                                Icons.arrow_upward,
+                                key: ValueKey('assistant-send'),
+                              ),
+                      ),
                     ),
                   ),
                 ],
@@ -1434,25 +1469,13 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
               ),
             ),
             const SizedBox(height: 17),
-            TweenAnimationBuilder<double>(
-              tween: Tween(begin: .0, end: 1),
-              duration: const Duration(milliseconds: 620),
-              curve: Curves.easeOutCubic,
-              builder: (context, t, child) => Opacity(
-                opacity: t,
-                child: Transform.translate(
-                  offset: Offset(0, 14 * (1 - t)),
-                  child: child,
-                ),
-              ),
-              child: Text(
-                'How can I help you today?',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                  fontSize: 36,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -.7,
-                ),
+            Text(
+              'How can I help you today?',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                fontSize: 36,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -.7,
               ),
             ),
             const SizedBox(height: 22),
@@ -1556,7 +1579,8 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     label: Text(text),
     onPressed: () {
       _message.text = text;
-      _send();
+      _message.selection = TextSelection.collapsed(offset: text.length);
+      _composerFocus.requestFocus();
     },
   );
 
@@ -1580,7 +1604,7 @@ class _AssistantOrbState extends State<_AssistantOrb>
     with SingleTickerProviderStateMixin {
   late final AnimationController _motion = AnimationController(
     vsync: this,
-    duration: const Duration(seconds: 4),
+    duration: const Duration(seconds: 8),
   )..repeat();
 
   @override
@@ -1592,83 +1616,143 @@ class _AssistantOrbState extends State<_AssistantOrb>
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return AnimatedBuilder(
-      animation: _motion,
-      builder: (context, _) {
-        final wave = (1 + math.sin(_motion.value * math.pi * 2)) / 2;
-        return SizedBox(
-          width: 166,
-          height: 166,
-          child: Stack(
+    final reduceMotion = MediaQuery.of(context).disableAnimations;
+    return TickerMode(
+      enabled: !reduceMotion,
+      child: SizedBox(
+        width: 144,
+        height: 144,
+        child: AnimatedBuilder(
+          animation: _motion,
+          builder: (context, _) => Stack(
             alignment: Alignment.center,
             children: [
-              Container(
-                width: 142 + wave * 10,
-                height: 142 + wave * 10,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: colors.primary.withValues(alpha: .1 + wave * .12),
-                    width: 1.5,
-                  ),
+              CustomPaint(
+                size: const Size.square(144),
+                painter: _AssistantOrbPainter(
+                  phase: reduceMotion ? 0 : _motion.value,
+                  primary: colors.primary,
+                  secondary: colors.secondary,
+                  outline: colors.outlineVariant,
                 ),
               ),
               Container(
-                width: 116,
-                height: 116,
+                width: 74,
+                height: 74,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
+                  gradient: RadialGradient(
                     colors: [
+                      colors.primary.withValues(alpha: .22),
                       colors.primaryContainer,
-                      colors.primary.withValues(alpha: .18),
                     ],
+                  ),
+                  border: Border.all(
+                    color: colors.primary.withValues(alpha: .2),
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: colors.primary.withValues(alpha: .2 + wave * .12),
-                      blurRadius: 25,
+                      color: colors.primary.withValues(alpha: .12),
+                      blurRadius: 24,
                       spreadRadius: 2,
                     ),
                   ],
                 ),
-              ),
-              Transform.rotate(
-                angle: _motion.value * math.pi * 2,
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  child: Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: colors.secondary.withValues(alpha: .88),
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: colors.secondary.withValues(alpha: .35),
-                          blurRadius: 10,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              Transform.rotate(
-                angle: (wave - .5) * .1,
                 child: Icon(
-                  Icons.psychology_alt_rounded,
-                  size: 52,
+                  Icons.auto_awesome_rounded,
+                  size: 34,
                   color: colors.primary,
                 ),
               ),
             ],
           ),
-        );
-      },
+        ),
+      ),
     );
   }
+}
+
+class _AssistantOrbPainter extends CustomPainter {
+  const _AssistantOrbPainter({
+    required this.phase,
+    required this.primary,
+    required this.secondary,
+    required this.outline,
+  });
+
+  final double phase;
+  final Color primary;
+  final Color secondary;
+  final Color outline;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final radius = size.shortestSide * .39;
+    final ringPaint = Paint()
+      ..color = outline.withValues(alpha: .8)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2;
+    canvas.drawCircle(center, radius, ringPaint);
+
+    final orbitPaint = Paint()
+      ..color = primary.withValues(alpha: .22)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4;
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(-.48);
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset.zero,
+        width: radius * 2.25,
+        height: radius * 1.05,
+      ),
+      orbitPaint,
+    );
+    canvas.restore();
+
+    final angle = phase * math.pi * 2;
+    final orbitX = radius * 1.12;
+    final orbitY = radius * .52;
+    const orbitRotation = -.48;
+    final localX = math.cos(angle) * orbitX;
+    final localY = math.sin(angle) * orbitY;
+    final dotCenter = Offset(
+      center.dx +
+          localX * math.cos(orbitRotation) -
+          localY * math.sin(orbitRotation),
+      center.dy +
+          localX * math.sin(orbitRotation) +
+          localY * math.cos(orbitRotation),
+    );
+    canvas.drawCircle(
+      dotCenter,
+      4.2,
+      Paint()
+        ..color = secondary
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+    );
+    canvas.drawCircle(dotCenter, 3, Paint()..color = secondary);
+
+    final accentAngle = -angle * .62 + 1.8;
+    final accentCenter = Offset(
+      center.dx + math.cos(accentAngle) * radius * .94,
+      center.dy + math.sin(accentAngle) * radius * .94,
+    );
+    canvas.drawCircle(
+      accentCenter,
+      2.2,
+      Paint()..color = primary.withValues(alpha: .72),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _AssistantOrbPainter oldDelegate) =>
+      oldDelegate.phase != phase ||
+      oldDelegate.primary != primary ||
+      oldDelegate.secondary != secondary ||
+      oldDelegate.outline != outline;
 }
 
 class _TypingDots extends StatefulWidget {
@@ -1724,10 +1808,12 @@ class _DataScreen extends StatefulWidget {
     required this.page,
     required this.profile,
     required this.service,
+    this.onNavigate,
   });
   final String page;
   final Map<String, dynamic> profile;
   final UniSphereService service;
+  final ValueChanged<String>? onNavigate;
 
   @override
   State<_DataScreen> createState() => _DataScreenState();
@@ -1952,9 +2038,9 @@ class _DataScreenState extends State<_DataScreen> {
           );
         }
         final rows = snapshot.data ?? [];
-        if (rows.isEmpty &&
-            widget.page != 'Messages' &&
-            widget.page != 'Announcements') {
+        if (rows.isEmpty && widget.page != 'Messages') {
+          if (widget.page == 'Timetable') return _timetable(rows);
+          if (widget.page == 'Announcements') return _announcements(rows);
           return _EmptyState(
             title: 'Nothing to show yet',
             message: _emptyMessage(),
@@ -2005,6 +2091,9 @@ class _DataScreenState extends State<_DataScreen> {
     return ListView(
       padding: const EdgeInsets.all(18),
       children: [
+        _sectionAction(),
+        if (rows.isEmpty)
+          _EmptyState(title: 'No timetable yet', message: _emptyMessage()),
         ...staggeredWidgets(
           rows,
           (row) => Card(
@@ -2097,6 +2186,38 @@ class _DataScreenState extends State<_DataScreen> {
       ),
     ],
   );
+
+  Widget _sectionAction() {
+    final role = widget.profile['role']?.toString() ?? 'student';
+    final destination = switch (widget.page) {
+      'Timetable' when role == 'teacher' || role == 'admin' =>
+        'Manage Timetable',
+      'Announcements'
+          when (role == 'teacher' || role == 'admin') &&
+              widget.service.client != null =>
+        'Create Announcement',
+      _ => null,
+    };
+    if (destination == null) return const SizedBox.shrink();
+    final label = destination == 'Manage Timetable'
+        ? 'Create timetable'
+        : 'Create announcement';
+    return Align(
+      alignment: Alignment.centerRight,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: FilledButton.icon(
+          onPressed: () => widget.onNavigate?.call(destination),
+          icon: Icon(
+            destination == 'Manage Timetable'
+                ? Icons.edit_calendar_outlined
+                : Icons.add_alert_outlined,
+          ),
+          label: Text(label),
+        ),
+      ),
+    );
+  }
 
   Widget _leave(List<Map<String, dynamic>> rows) => ListView(
     padding: const EdgeInsets.all(18),

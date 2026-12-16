@@ -65,19 +65,19 @@ class UniSphereApp extends StatelessWidget {
         theme: ThemeData(
           useMaterial3: true,
           splashFactory: InkRipple.splashFactory,
-          scaffoldBackgroundColor: const Color(0xFFF7F7FC),
+          scaffoldBackgroundColor: const Color(0xFFF4F6F9),
           colorScheme: ColorScheme.fromSeed(
             seedColor: blue,
             primary: blue,
-            secondary: const Color(0xFF8878F0),
-            surface: const Color(0xFFF7F7FC),
-            onSurface: const Color(0xFF171725),
-            onSurfaceVariant: const Color(0xFF77778A),
-            outline: const Color(0xFFE8E7F0),
-            outlineVariant: const Color(0xFFE8E7F0),
+            secondary: const Color(0xFF14998E),
+            surface: const Color(0xFFF4F6F9),
+            onSurface: const Color(0xFF18283F),
+            onSurfaceVariant: const Color(0xFF667085),
+            outline: const Color(0xFFDCE3EC),
+            outlineVariant: const Color(0xFFDCE3EC),
           ),
           appBarTheme: const AppBarTheme(
-            backgroundColor: Color(0xFFF7F7FC),
+            backgroundColor: Color(0xFFF4F6F9),
             foregroundColor: navy,
             surfaceTintColor: Colors.transparent,
             elevation: 0,
@@ -88,8 +88,8 @@ class UniSphereApp extends StatelessWidget {
             elevation: 0,
             margin: const EdgeInsets.symmetric(vertical: 6),
             shape: RoundedRectangleBorder(
-              side: const BorderSide(color: Color(0xFFE8E7F0)),
-              borderRadius: BorderRadius.circular(20),
+              side: const BorderSide(color: Color(0xFFDCE3EC)),
+              borderRadius: BorderRadius.circular(16),
             ),
           ),
           filledButtonTheme: FilledButtonThemeData(
@@ -101,7 +101,7 @@ class UniSphereApp extends StatelessWidget {
               overlayColor: blue,
               animationDuration: const Duration(milliseconds: 180),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
               ),
             ),
           ),
@@ -111,9 +111,9 @@ class UniSphereApp extends StatelessWidget {
               overlayColor: blue,
               animationDuration: const Duration(milliseconds: 180),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              side: const BorderSide(color: Color(0xFFE8E7F0)),
+              side: const BorderSide(color: Color(0xFFDCE3EC)),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
               ),
             ),
           ),
@@ -121,13 +121,13 @@ class UniSphereApp extends StatelessWidget {
             labelColor: blue,
             unselectedLabelColor: const Color(0xFF7A849D),
             indicatorColor: blue,
-            dividerColor: const Color(0xFFE8E7F0),
+            dividerColor: const Color(0xFFDCE3EC),
           ),
           listTileTheme: ListTileThemeData(
             iconColor: blue,
-            selectedTileColor: const Color(0xFFEFEDFF),
+            selectedTileColor: const Color(0xFFE7EEF8),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(10),
             ),
           ),
           textButtonTheme: TextButtonThemeData(
@@ -147,12 +147,12 @@ class UniSphereApp extends StatelessWidget {
             filled: true,
             fillColor: Colors.white,
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: Color(0xFFE8E7F0)),
+              borderRadius: BorderRadius.circular(10),
+              borderSide: const BorderSide(color: Color(0xFFDCE3EC)),
             ),
             enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: Color(0xFFE8E7F0)),
+              borderRadius: BorderRadius.circular(10),
+              borderSide: const BorderSide(color: Color(0xFFDCE3EC)),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
@@ -168,82 +168,82 @@ class UniSphereApp extends StatelessWidget {
           useMaterial3: true,
           splashFactory: InkRipple.splashFactory,
           brightness: Brightness.dark,
-          scaffoldBackgroundColor: const Color(0xFF10111B),
+          scaffoldBackgroundColor: const Color(0xFF111827),
           colorScheme: ColorScheme.fromSeed(
-            seedColor: const Color(0xFF9385FF),
-            primary: const Color(0xFF9385FF),
-            secondary: const Color(0xFFAA9FFF),
+            seedColor: const Color(0xFF8FB0F3),
+            primary: const Color(0xFF8FB0F3),
+            secondary: const Color(0xFF48C7B7),
             brightness: Brightness.dark,
-            surface: const Color(0xFF191B29),
-            onSurface: const Color(0xFFF4F3FA),
-            onSurfaceVariant: const Color(0xFFA5A5B8),
-            outline: const Color(0xFF303246),
-            outlineVariant: const Color(0xFF303246),
+            surface: const Color(0xFF1B2432),
+            onSurface: const Color(0xFFF2F4F7),
+            onSurfaceVariant: const Color(0xFFAAB5C5),
+            outline: const Color(0xFF344054),
+            outlineVariant: const Color(0xFF344054),
           ),
           appBarTheme: const AppBarTheme(
-            backgroundColor: Color(0xFF10111B),
-            foregroundColor: Color(0xFFF4F3FA),
+            backgroundColor: Color(0xFF111827),
+            foregroundColor: Color(0xFFF2F4F7),
             surfaceTintColor: Colors.transparent,
             elevation: 0,
           ),
           cardTheme: CardThemeData(
-            color: const Color(0xFF191B29),
-            surfaceTintColor: const Color(0xFF191B29),
+            color: const Color(0xFF1B2432),
+            surfaceTintColor: const Color(0xFF1B2432),
             elevation: 0,
             margin: const EdgeInsets.symmetric(vertical: 6),
             shape: RoundedRectangleBorder(
-              side: const BorderSide(color: Color(0xFF303548)),
-              borderRadius: BorderRadius.circular(18),
+              side: const BorderSide(color: Color(0xFF344054)),
+              borderRadius: BorderRadius.circular(16),
             ),
           ),
           filledButtonTheme: FilledButtonThemeData(
             style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFF9385FF),
-              foregroundColor: const Color(0xFF171522),
+              backgroundColor: const Color(0xFF8FB0F3),
+              foregroundColor: const Color(0xFF14233D),
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
               textStyle: const TextStyle(fontWeight: FontWeight.w700),
-              overlayColor: const Color(0xFF9385FF),
+              overlayColor: const Color(0xFF8FB0F3),
               animationDuration: const Duration(milliseconds: 180),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
               ),
             ),
           ),
           outlinedButtonTheme: OutlinedButtonThemeData(
             style: OutlinedButton.styleFrom(
-              foregroundColor: const Color(0xFFF2F0FF),
-              overlayColor: const Color(0xFF9385FF),
+              foregroundColor: const Color(0xFFF2F4F7),
+              overlayColor: const Color(0xFF8FB0F3),
               animationDuration: const Duration(milliseconds: 180),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              side: const BorderSide(color: Color(0xFF303548)),
+              side: const BorderSide(color: Color(0xFF344054)),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
               ),
             ),
           ),
           tabBarTheme: const TabBarThemeData(
-            labelColor: Color(0xFF9385FF),
-            unselectedLabelColor: Color(0xFFA5A9BA),
-            indicatorColor: Color(0xFF9385FF),
-            dividerColor: Color(0xFF303548),
+            labelColor: Color(0xFF8FB0F3),
+            unselectedLabelColor: Color(0xFFAAB5C5),
+            indicatorColor: Color(0xFF8FB0F3),
+            dividerColor: Color(0xFF344054),
           ),
           listTileTheme: ListTileThemeData(
-            iconColor: const Color(0xFF9385FF),
-            selectedTileColor: const Color(0xFF2C2847),
+            iconColor: const Color(0xFF8FB0F3),
+            selectedTileColor: const Color(0xFF25344B),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(10),
             ),
           ),
           textButtonTheme: TextButtonThemeData(
             style: TextButton.styleFrom(
-              foregroundColor: const Color(0xFF9385FF),
-              overlayColor: const Color(0xFF9385FF),
+              foregroundColor: const Color(0xFF8FB0F3),
+              overlayColor: const Color(0xFF8FB0F3),
               animationDuration: const Duration(milliseconds: 180),
             ),
           ),
           iconButtonTheme: IconButtonThemeData(
             style: IconButton.styleFrom(
-              overlayColor: const Color(0xFF9385FF),
+              overlayColor: const Color(0xFF8FB0F3),
               animationDuration: const Duration(milliseconds: 180),
             ),
           ),
@@ -438,9 +438,23 @@ class UniSphereHome extends StatefulWidget {
   State<UniSphereHome> createState() => _UniSphereHomeState();
 }
 
-class _UniSphereHomeState extends State<UniSphereHome> {
+class _UniSphereHomeState extends State<UniSphereHome>
+    with SingleTickerProviderStateMixin {
   // The app opens on Agentic AI.
   String _page = 'AI Assistant';
+  String? _previousPage;
+  late final AnimationController _pageMotion = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 600),
+  );
+  late final Animation<Offset> _incomingPageSlide = Tween<Offset>(
+    begin: const Offset(0, -1),
+    end: Offset.zero,
+  ).animate(CurvedAnimation(parent: _pageMotion, curve: Curves.easeInOutCubic));
+  late final Animation<double> _previousPageFade = Tween<double>(
+    begin: 1,
+    end: 0,
+  ).animate(CurvedAnimation(parent: _pageMotion, curve: Curves.easeInOutCubic));
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   final _menuTourKey = GlobalKey();
   final _aiMenuTourKey = GlobalKey();
@@ -449,6 +463,36 @@ class _UniSphereHomeState extends State<UniSphereHome> {
   final _attendanceActionTourKey = GlobalKey();
   final _themeTourKey = GlobalKey();
   int? _tourStep;
+  bool _tourVisible = true;
+  bool _guideBusy = false;
+  int _guideMeasurementEpoch = 0;
+  String? _pendingAiPrompt;
+
+  void _navigateTo(String page, {String? prompt}) {
+    if (page == _page) {
+      if (prompt != null) {
+        setState(() => _pendingAiPrompt = prompt);
+      }
+      return;
+    }
+    setState(() {
+      _previousPage = _page;
+      _page = page;
+      _pendingAiPrompt = prompt;
+    });
+    _pageMotion.forward(from: 0);
+  }
+
+  void _openAi([String? prompt]) {
+    _navigateTo('AI Assistant', prompt: prompt);
+    if (prompt != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _page == 'AI Assistant' && _pendingAiPrompt == prompt) {
+          setState(() => _pendingAiPrompt = null);
+        }
+      });
+    }
+  }
 
   String get _guideKey {
     final user =
@@ -462,8 +506,21 @@ class _UniSphereHomeState extends State<UniSphereHome> {
   @override
   void initState() {
     super.initState();
+    _pageMotion.addStatusListener((status) {
+      if (status == AnimationStatus.completed &&
+          mounted &&
+          _previousPage != null) {
+        setState(() => _previousPage = null);
+      }
+    });
     _showGuideForFirstUse();
     _checkForUpdate();
+  }
+
+  @override
+  void dispose() {
+    _pageMotion.dispose();
+    super.dispose();
   }
 
   Future<void> _showGuideForFirstUse() async {
@@ -483,15 +540,53 @@ class _UniSphereHomeState extends State<UniSphereHome> {
 
   void _openGuide() {
     _scaffoldKey.currentState?.closeDrawer();
-    setState(() => _tourStep = 0);
+    setState(() {
+      _tourStep = 0;
+      _tourVisible = true;
+    });
+  }
+
+  Future<void> _moveGuideTo(String page, int step) async {
+    final drawerWasOpen = _scaffoldKey.currentState?.isDrawerOpen ?? false;
+    _scaffoldKey.currentState?.closeDrawer();
+    if (drawerWasOpen) {
+      await Future<void>.delayed(const Duration(milliseconds: 260));
+    }
+    if (!mounted) return;
+    final pageChanged = _page != page;
+    setState(() {
+      _tourStep = step;
+      _tourVisible = true;
+      if (pageChanged) {
+        _previousPage = _page;
+        _page = page;
+        _pendingAiPrompt = null;
+      }
+    });
+    if (!pageChanged) {
+      await WidgetsBinding.instance.endOfFrame;
+      if (mounted) setState(() => _guideMeasurementEpoch++);
+      return;
+    }
+    try {
+      await _pageMotion.forward(from: 0).orCancel;
+    } on TickerCanceled {
+      return;
+    }
+    if (!mounted) return;
+    await WidgetsBinding.instance.endOfFrame;
+    if (mounted) {
+      setState(() => _guideMeasurementEpoch++);
+    }
   }
 
   Future<void> _finishGuide() async {
     _scaffoldKey.currentState?.closeDrawer();
     setState(() {
-      _page = 'AI Assistant'; // after the tour, land on Agentic AI
       _tourStep = null;
+      _tourVisible = false;
     });
+    if (_page != 'AI Assistant') _navigateTo('AI Assistant');
     try {
       final preferences = await SharedPreferences.getInstance();
       await preferences.setBool(_guideKey, true);
@@ -501,81 +596,70 @@ class _UniSphereHomeState extends State<UniSphereHome> {
   }
 
   Future<void> _advanceGuide() async {
+    if (_guideBusy) return;
     final step = _tourStep;
     if (step == null) return;
-    switch (step) {
-      case 0:
-        _scaffoldKey.currentState?.openDrawer();
-        await Future<void>.delayed(const Duration(milliseconds: 360));
-        if (mounted) setState(() => _tourStep = 1);
-        return;
-      case 1:
-        _scaffoldKey.currentState?.closeDrawer();
-        setState(() {
-          _page = 'AI Assistant';
-          _tourStep = 2;
-        });
-        await Future<void>.delayed(const Duration(milliseconds: 420));
-        return;
-      case 2:
-        _scaffoldKey.currentState?.openDrawer();
-        await Future<void>.delayed(const Duration(milliseconds: 360));
-        if (mounted) setState(() => _tourStep = 3);
-        return;
-      case 3:
-        _scaffoldKey.currentState?.closeDrawer();
-        setState(() {
-          _page = 'Attendance';
-          _tourStep = 4;
-        });
-        await Future<void>.delayed(const Duration(milliseconds: 420));
-        return;
-      case 4:
-        setState(() {
-          _page = 'Overview';
-          _tourStep = 5;
-        });
-        await Future<void>.delayed(const Duration(milliseconds: 420));
-        return;
-      case 5:
-        await _finishGuide();
-        return;
+    _guideBusy = true;
+    try {
+      switch (step) {
+        case 0:
+          _scaffoldKey.currentState?.openDrawer();
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+          if (mounted) setState(() => _tourStep = 1);
+          return;
+        case 1:
+          await _moveGuideTo('AI Assistant', 2);
+          return;
+        case 2:
+          _scaffoldKey.currentState?.openDrawer();
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+          if (mounted) setState(() => _tourStep = 3);
+          return;
+        case 3:
+          await _moveGuideTo('Attendance', 4);
+          return;
+        case 4:
+          await _moveGuideTo('Overview', 5);
+          return;
+        case 5:
+          await _finishGuide();
+          return;
+      }
+    } finally {
+      _guideBusy = false;
     }
   }
 
   Future<void> _backGuide() async {
+    if (_guideBusy) return;
     final step = _tourStep;
     if (step == null || step == 0) return;
-    switch (step) {
-      case 1:
-        _scaffoldKey.currentState?.closeDrawer();
-        setState(() => _tourStep = 0);
-        return;
-      case 2:
-        _scaffoldKey.currentState?.openDrawer();
-        await Future<void>.delayed(const Duration(milliseconds: 360));
-        if (mounted) setState(() => _tourStep = 1);
-        return;
-      case 3:
-        _scaffoldKey.currentState?.closeDrawer();
-        setState(() {
-          _page = 'AI Assistant';
-          _tourStep = 2;
-        });
-        await Future<void>.delayed(const Duration(milliseconds: 420));
-        return;
-      case 4:
-        _scaffoldKey.currentState?.openDrawer();
-        await Future<void>.delayed(const Duration(milliseconds: 360));
-        if (mounted) setState(() => _tourStep = 3);
-        return;
-      case 5:
-        setState(() {
-          _page = 'Attendance';
-          _tourStep = 4;
-        });
-        await Future<void>.delayed(const Duration(milliseconds: 420));
-        return;
+    _guideBusy = true;
+    try {
+      switch (step) {
+        case 1:
+          _scaffoldKey.currentState?.closeDrawer();
+          setState(() => _tourStep = 0);
+          return;
+        case 2:
+          _scaffoldKey.currentState?.openDrawer();
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+          if (mounted) setState(() => _tourStep = 1);
+          return;
+        case 3:
+          await _moveGuideTo('AI Assistant', 2);
+          return;
+        case 4:
+          _scaffoldKey.currentState?.openDrawer();
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+          if (mounted) setState(() => _tourStep = 3);
+          return;
+        case 5:
+          await _moveGuideTo('Attendance', 4);
+          return;
+      }
+    } finally {
+      _guideBusy = false;
     }
   }
 
@@ -610,6 +694,54 @@ class _UniSphereHomeState extends State<UniSphereHome> {
     );
   }
 
+  Widget _screenFor(BuildContext context, String page) {
+    final Widget screen;
+    if (page == 'Overview') {
+      screen = DashboardScreen(
+        profile: widget.profile,
+        service: widget.service,
+        onOpenAi: _openAi,
+        onOpenAttendance: () => _navigateTo('Attendance'),
+        onOpenPage: (destination) {
+          if (_canNavigateTo(destination)) _navigateTo(destination);
+        },
+      );
+    } else if (page == 'AI Assistant') {
+      screen = FeatureScreen(
+        page: page,
+        profile: widget.profile,
+        service: widget.service,
+        assistantComposerTourKey: _assistantComposerTourKey,
+        initialPrompt: page == _page ? _pendingAiPrompt : null,
+        onNavigate: (destination) {
+          if (_canNavigateTo(destination)) _navigateTo(destination);
+        },
+      );
+    } else {
+      screen = FeatureScreen(
+        page: const {'Settings'}.contains(page) ? 'Unsupported' : page,
+        profile: widget.profile,
+        service: widget.service,
+        attendanceActionTourKey: _attendanceActionTourKey,
+        onNavigate: (destination) {
+          if (_canNavigateTo(destination)) _navigateTo(destination);
+        },
+      );
+    }
+
+    final keyedScreen = KeyedSubtree(
+      key: ValueKey('screen:$page'),
+      child: screen,
+    );
+    if (page == 'AI Assistant') return keyedScreen;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1320),
+        child: keyedScreen,
+      ),
+    );
+  }
+
   List<String> get _pages {
     final role = widget.profile['role']?.toString() ?? 'student';
     return [
@@ -618,7 +750,6 @@ class _UniSphereHomeState extends State<UniSphereHome> {
       'My Courses',
       if (role == 'teacher') 'My Students',
       'Timetable',
-      if (role == 'teacher' || role == 'admin') 'Manage Timetable',
       if (role == 'student' || role == 'teacher' || role == 'admin')
         'Attendance',
       'Announcements',
@@ -633,6 +764,19 @@ class _UniSphereHomeState extends State<UniSphereHome> {
     ];
   }
 
+  bool _canNavigateTo(String page) {
+    if (_pages.contains(page)) return true;
+    final role = widget.profile['role']?.toString() ?? 'student';
+    if (page == 'Manage Timetable') {
+      return role == 'teacher' || role == 'admin';
+    }
+    if (page == 'Create Announcement') {
+      return (role == 'teacher' || role == 'admin') &&
+          widget.service.client != null;
+    }
+    return false;
+  }
+
   String _pageLabel(String page, String role) {
     if (page == 'My Courses' && role == 'teacher') return 'Courses I Teach';
     if (page == 'My Courses' && role == 'admin') return 'Courses & Sections';
@@ -640,7 +784,7 @@ class _UniSphereHomeState extends State<UniSphereHome> {
     if (page == 'Timetable' && role == 'admin') return 'Campus Timetable';
     if (page == 'Timetable') return 'My Timetable';
     if (page == 'Overview') return 'Overview';
-    if (page == 'Manage Timetable' && role == 'teacher') {
+    if (page == 'Manage Timetable' && (role == 'teacher' || role == 'admin')) {
       return 'Create Timetable';
     }
     if (page == 'Attendance' && role == 'teacher') return 'Record Attendance';
@@ -718,7 +862,7 @@ class _UniSphereHomeState extends State<UniSphereHome> {
                 title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
                 subtitle: Text(role.toUpperCase()),
                 onTap: () {
-                  setState(() => _page = 'Profile');
+                  _navigateTo('Profile');
                   Navigator.pop(context);
                 },
               ),
@@ -727,42 +871,40 @@ class _UniSphereHomeState extends State<UniSphereHome> {
                 child: ListView(
                   children: _pages
                       .map(
-                        (item) => AnimatedContainer(
-                          duration: const Duration(milliseconds: 220),
-                          curve: Curves.easeOutCubic,
-                          decoration: BoxDecoration(
-                            color: _page == item
-                                ? Theme.of(context).colorScheme.primaryContainer
-                                : Colors.transparent,
+                        (item) => Material(
+                          color: _page == item
+                              ? Theme.of(context).colorScheme.primaryContainer
+                              : Colors.transparent,
+                          surfaceTintColor: Colors.transparent,
+                          shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(13),
                           ),
-                          child: Material(
-                            type: MaterialType.transparency,
-                            child: ListTile(
-                              key: item == 'AI Assistant'
-                                  ? _aiMenuTourKey
-                                  : item == 'Attendance'
-                                  ? _attendanceMenuTourKey
-                                  : null,
-                              leading: AnimatedScale(
-                                scale: _page == item ? 1.12 : 1,
-                                duration: const Duration(milliseconds: 180),
-                                curve: Curves.easeOut,
-                                child: Icon(
-                                  _iconFor(item),
-                                  color: _page == item
-                                      ? Theme.of(context).colorScheme.primary
-                                      : null,
-                                ),
+                          clipBehavior: Clip.antiAlias,
+                          animationDuration: const Duration(milliseconds: 220),
+                          child: ListTile(
+                            key: item == 'AI Assistant'
+                                ? _aiMenuTourKey
+                                : item == 'Attendance'
+                                ? _attendanceMenuTourKey
+                                : null,
+                            leading: AnimatedScale(
+                              scale: _page == item ? 1.12 : 1,
+                              duration: const Duration(milliseconds: 180),
+                              curve: Curves.easeOut,
+                              child: Icon(
+                                _iconFor(item),
+                                color: _page == item
+                                    ? Theme.of(context).colorScheme.primary
+                                    : null,
                               ),
-                              title: Text(_pageLabel(item, role)),
-                              selected: _page == item,
-                              selectedTileColor: Colors.transparent,
-                              onTap: () {
-                                setState(() => _page = item);
-                                Navigator.pop(context);
-                              },
                             ),
+                            title: Text(_pageLabel(item, role)),
+                            selected: _page == item,
+                            selectedTileColor: Colors.transparent,
+                            onTap: () {
+                              _navigateTo(item);
+                              Navigator.pop(context);
+                            },
                           ),
                         ),
                       )
@@ -811,10 +953,9 @@ class _UniSphereHomeState extends State<UniSphereHome> {
         leadingWidth: 56,
         title: _page == 'Overview'
             ? const UniverzeBrand(markSize: 38, fontSize: 22)
-            : _AnimatedFeatureTitle(
+            : _FeatureTitle(
                 title: _pageLabel(_page, role),
                 icon: _iconFor(_page),
-                page: _page,
               ),
         actions: [
           IconButton(
@@ -860,68 +1001,37 @@ class _UniSphereHomeState extends State<UniSphereHome> {
             ),
         ],
       ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1320),
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 420),
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeInCubic,
-            transitionBuilder: (child, animation) {
-              final curved = CurvedAnimation(
-                parent: animation,
-                curve: Curves.easeOutCubic,
-                reverseCurve: Curves.easeInCubic,
-              );
-              return FadeTransition(
-                opacity: curved,
-                child: SlideTransition(
-                  position: Tween<Offset>(
-                    begin: const Offset(0, 0.025),
-                    end: Offset.zero,
-                  ).animate(curved),
-                  child: ScaleTransition(
-                    scale: Tween<double>(begin: 0.985, end: 1).animate(curved),
-                    child: child,
-                  ),
-                ),
-              );
-            },
-            child: KeyedSubtree(
-              key: ValueKey(_page),
-              child: _page == 'Overview'
-                  ? DashboardScreen(
-                      profile: widget.profile,
-                      service: widget.service,
-                      onOpenAi: () => setState(() => _page = 'AI Assistant'),
-                      onOpenAttendance: () =>
-                          setState(() => _page = 'Attendance'),
-                      onOpenPage: (page) {
-                        if (_pages.contains(page)) setState(() => _page = page);
-                      },
-                    )
-                  : _page == 'AI Assistant'
-                  ? FeatureScreen(
-                      page: _page,
-                      profile: widget.profile,
-                      service: widget.service,
-                      assistantComposerTourKey: _assistantComposerTourKey,
-                      // The AI agent can switch screens (only to ones in this role's menu).
-                      onNavigate: (page) {
-                        if (_pages.contains(page)) setState(() => _page = page);
-                      },
-                    )
-                  : FeatureScreen(
-                      page: const {'Settings'}.contains(_page)
-                          ? 'Unsupported'
-                          : _page,
-                      profile: widget.profile,
-                      service: widget.service,
-                      attendanceActionTourKey: _attendanceActionTourKey,
+      body: LayoutBuilder(
+        builder: (context, _) {
+          final previous = _previousPage;
+          final currentScreen = RepaintBoundary(
+            child: _screenFor(context, _page),
+          );
+          return ClipRect(
+            child: IgnorePointer(
+              ignoring: previous != null,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (previous != null)
+                    FadeTransition(
+                      opacity: _previousPageFade,
+                      child: RepaintBoundary(
+                        child: _screenFor(context, previous),
+                      ),
                     ),
+                  if (previous == null)
+                    currentScreen
+                  else
+                    SlideTransition(
+                      position: _incomingPageSlide,
+                      child: currentScreen,
+                    ),
+                ],
+              ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
     if (_tourStep == null) return scaffold;
@@ -930,8 +1040,10 @@ class _UniSphereHomeState extends State<UniSphereHome> {
       children: [
         scaffold,
         _SpotlightTour(
-          key: ValueKey(_tourStep),
           target: _tourTargets[_tourStep!],
+          visible: _tourVisible,
+          snapTargetOnUpdate: false,
+          measurementEpoch: _guideMeasurementEpoch,
           step: _tourStep! + 1,
           totalSteps: _tourTargets.length,
           onBack: _tourStep! == 0 ? null : _backGuide,
@@ -943,86 +1055,34 @@ class _UniSphereHomeState extends State<UniSphereHome> {
   }
 }
 
-class _AnimatedFeatureTitle extends StatefulWidget {
-  const _AnimatedFeatureTitle({
-    required this.title,
-    required this.icon,
-    required this.page,
-  });
+class _FeatureTitle extends StatelessWidget {
+  const _FeatureTitle({required this.title, required this.icon});
 
   final String title;
   final IconData icon;
-  final String page;
-
-  @override
-  State<_AnimatedFeatureTitle> createState() => _AnimatedFeatureTitleState();
-}
-
-class _AnimatedFeatureTitleState extends State<_AnimatedFeatureTitle>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _motion = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1900),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _motion.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Row(
       children: [
-        AnimatedBuilder(
-          animation: _motion,
-          builder: (context, _) {
-            final t = Curves.easeInOut.transform(_motion.value);
-            final angle = widget.page.contains('Timetable')
-                ? (t - .5) * .1
-                : 0.0;
-            final floatY =
-                widget.page == 'Messages' || widget.page == 'Announcements'
-                ? math.sin(_motion.value * math.pi * 2) * 1.4
-                : 0.0;
-            return SizedBox(
-              width: 36,
-              height: 36,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Container(
-                    width: 27 + t * 5,
-                    height: 27 + t * 5,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: colors.primary.withValues(alpha: .12 + t * .13),
-                      ),
-                    ),
-                  ),
-                  Transform.translate(
-                    offset: Offset(0, floatY),
-                    child: Transform.rotate(
-                      angle: angle,
-                      child: Icon(widget.icon, size: 22, color: colors.primary),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
+        Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            color: colors.primaryContainer,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(icon, size: 20, color: colors.primary),
         ),
         const SizedBox(width: 10),
         Flexible(
           child: Text(
-            widget.title,
+            title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.titleLarge
-                ?.copyWith(fontSize: 24, fontWeight: FontWeight.w800),
+                ?.copyWith(fontSize: 23, fontWeight: FontWeight.w700),
           ),
         ),
       ],
@@ -1046,14 +1106,19 @@ class _TourTarget {
 class _SpotlightTour extends StatefulWidget {
   const _SpotlightTour({
     required this.target,
+    required this.visible,
+    required this.snapTargetOnUpdate,
+    required this.measurementEpoch,
     required this.step,
     required this.totalSteps,
     required this.onNext,
     required this.onSkip,
     this.onBack,
-    super.key,
   });
   final _TourTarget target;
+  final bool visible;
+  final bool snapTargetOnUpdate;
+  final int measurementEpoch;
   final int step;
   final int totalSteps;
   final VoidCallback onNext;
@@ -1067,11 +1132,13 @@ class _SpotlightTour extends StatefulWidget {
 class _SpotlightTourState extends State<_SpotlightTour>
     with SingleTickerProviderStateMixin {
   final _overlayKey = GlobalKey();
-  late final AnimationController _pulse = AnimationController(
+  late final AnimationController _transition = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1450),
-  )..repeat(reverse: true);
+    duration: const Duration(milliseconds: 440),
+  );
+  Rect? _fromTargetRect;
   Rect? _targetRect;
+  bool _targetReady = false;
 
   @override
   void initState() {
@@ -1082,39 +1149,80 @@ class _SpotlightTourState extends State<_SpotlightTour>
   @override
   void didUpdateWidget(covariant _SpotlightTour oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.target.key != widget.target.key) _measureTarget();
+    if (oldWidget.target.key != widget.target.key ||
+        oldWidget.measurementEpoch != widget.measurementEpoch) {
+      _measureTarget();
+    }
   }
 
   void _measureTarget() {
-    void measureAfterLayout() {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        final render = widget.target.key.currentContext?.findRenderObject();
-        final overlay = _overlayKey.currentContext?.findRenderObject();
-        if (render is! RenderBox ||
-            overlay is! RenderBox ||
-            !render.hasSize ||
-            !overlay.hasSize) {
-          return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final render = widget.target.key.currentContext?.findRenderObject();
+      final overlay = _overlayKey.currentContext?.findRenderObject();
+      if (render is! RenderBox ||
+          overlay is! RenderBox ||
+          !render.hasSize ||
+          !overlay.hasSize) {
+        return;
+      }
+      final origin =
+          render.localToGlobal(Offset.zero) -
+          overlay.localToGlobal(Offset.zero);
+      final rect = origin & render.size;
+      if (_targetRect == rect) {
+        if (!_targetReady || widget.snapTargetOnUpdate) {
+          setState(() {
+            _fromTargetRect = rect;
+            _targetReady = true;
+            if (widget.snapTargetOnUpdate) _transition.value = 1;
+          });
         }
-        final origin =
-            render.localToGlobal(Offset.zero) -
-            overlay.localToGlobal(Offset.zero);
-        final rect = origin & render.size;
-        if (_targetRect != rect) setState(() => _targetRect = rect);
+        return;
+      }
+      final previousTarget = _targetRect;
+      final previousFrom = _fromTargetRect;
+      final progress = Curves.easeInOutCubic.transform(_transition.value);
+      final currentRect = previousTarget == null
+          ? rect
+          : Rect.lerp(
+              previousFrom ?? previousTarget,
+              previousTarget,
+              progress,
+            )!;
+      setState(() {
+        _fromTargetRect = widget.snapTargetOnUpdate ? rect : currentRect;
+        _targetRect = rect;
+        _targetReady = true;
+        if (widget.snapTargetOnUpdate) {
+          _transition.value = 1;
+        } else {
+          _transition.forward(from: 0);
+        }
       });
-    }
-
-    measureAfterLayout();
-    // Feature pages animate in for 460 ms. Measure again once that motion has
-    // settled so the cutout follows the visible control, not its entrance pose.
-    Future<void>.delayed(const Duration(milliseconds: 500), measureAfterLayout);
+    });
   }
 
   @override
   void dispose() {
-    _pulse.dispose();
+    _transition.dispose();
     super.dispose();
+  }
+
+  Rect _cardRectFor(Rect target, Size size) {
+    const gap = 14.0;
+    const cardHeight = 245.0;
+    final cardWidth = math.min(360.0, size.width - 32.0).toDouble();
+    final left = (target.center.dx - cardWidth / 2)
+        .clamp(16.0, size.width - cardWidth - 16.0)
+        .toDouble();
+    final below = target.bottom + gap + cardHeight < size.height - 16;
+    final top = below
+        ? target.bottom + gap
+        : (target.top - cardHeight - gap)
+              .clamp(16.0, size.height - cardHeight - 16)
+              .toDouble();
+    return Rect.fromLTWH(left, top, cardWidth, cardHeight);
   }
 
   @override
@@ -1128,64 +1236,61 @@ class _SpotlightTourState extends State<_SpotlightTour>
             width: 1,
             height: 1,
           );
-      const gap = 14.0;
-      final cardWidth = math.min(360.0, size.width - 32.0).toDouble();
-      final left = (target.center.dx - cardWidth / 2)
-          .clamp(16.0, size.width - cardWidth - 16.0)
-          .toDouble();
-      final cardHeight = 245.0;
-      final below = target.bottom + gap + cardHeight < size.height - 16;
-      final top = below
-          ? target.bottom + gap
-          : (target.top - cardHeight - gap)
-                .clamp(16.0, size.height - cardHeight - 16)
-                .toDouble();
-      return Stack(
-        key: _overlayKey,
-        children: [
-          Positioned.fill(
-            child: AnimatedBuilder(
-              animation: _pulse,
-              builder: (context, _) => CustomPaint(
-                painter: _SpotlightPainter(
-                  target: target,
-                  pulse: _pulse.value,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: widget.onSkip,
+      final fromTarget = _fromTargetRect ?? target;
+      final cardRect = _cardRectFor(target, size);
+      final movingTarget = RectTween(begin: fromTarget, end: target).animate(
+        CurvedAnimation(parent: _transition, curve: Curves.easeInOutCubic),
+      );
+      return AnimatedOpacity(
+        opacity: widget.visible && _targetReady ? 1 : 0,
+        duration: const Duration(milliseconds: 140),
+        curve: Curves.easeOutCubic,
+        child: IgnorePointer(
+          ignoring: !widget.visible || !_targetReady,
+          child: Stack(
+            key: _overlayKey,
+            children: [
+              Positioned.fill(
+                child: AnimatedBuilder(
+                  animation: movingTarget,
+                  builder: (context, _) => CustomPaint(
+                    painter: _SpotlightPainter(
+                      target: movingTarget.value ?? target,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: widget.onSkip,
+                    ),
+                  ),
                 ),
               ),
-            ),
+              AnimatedPositioned(
+                duration: _transition.duration!,
+                curve: Curves.easeInOutCubic,
+                left: cardRect.left,
+                top: cardRect.top,
+                width: cardRect.width,
+                child: _TourCard(
+                  target: widget.target,
+                  step: widget.step,
+                  total: widget.totalSteps,
+                  onBack: widget.onBack,
+                  onNext: widget.onNext,
+                  onSkip: widget.onSkip,
+                ),
+              ),
+            ],
           ),
-          Positioned(
-            left: left,
-            top: top,
-            width: cardWidth,
-            child: _TourCard(
-              target: widget.target,
-              step: widget.step,
-              total: widget.totalSteps,
-              onBack: widget.onBack,
-              onNext: widget.onNext,
-              onSkip: widget.onSkip,
-            ),
-          ),
-        ],
+        ),
       );
     },
   );
 }
 
 class _SpotlightPainter extends CustomPainter {
-  const _SpotlightPainter({
-    required this.target,
-    required this.pulse,
-    required this.color,
-  });
+  const _SpotlightPainter({required this.target, required this.color});
   final Rect target;
-  final double pulse;
   final Color color;
 
   @override
@@ -1201,11 +1306,11 @@ class _SpotlightPainter extends CustomPainter {
     );
     canvas.drawRRect(cutout, Paint()..blendMode = BlendMode.clear);
     canvas.restore();
-    final ringRect = target.inflate(9 + pulse * 7);
+    final ringRect = target.inflate(15);
     canvas.drawRRect(
       RRect.fromRectAndRadius(ringRect, const Radius.circular(22)),
       Paint()
-        ..color = color.withValues(alpha: 0.45 * (1 - pulse * .35))
+        ..color = color.withValues(alpha: 0.28)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2,
     );
@@ -1220,9 +1325,7 @@ class _SpotlightPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _SpotlightPainter oldDelegate) =>
-      oldDelegate.target != target ||
-      oldDelegate.pulse != pulse ||
-      oldDelegate.color != color;
+      oldDelegate.target != target || oldDelegate.color != color;
 }
 
 class _TourCard extends StatelessWidget {

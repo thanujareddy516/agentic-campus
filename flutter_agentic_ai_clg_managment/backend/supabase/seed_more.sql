@@ -1,8 +1,8 @@
 -- =====================================================================
 -- UniSphere: extra sample data (run AFTER seed.sql). Safe to run again.
 --
--- Fills in the accounts made from the app (student3@unisphere.com,
--- teacher2@unisphere.com) and adds courses, classes, enrolments,
+-- Fills in the accounts made from the app (akshay.a@atriauniversity.edu.in,
+-- buradavenkata.r@atriauniversity.edu.in) and adds courses, classes, enrolments,
 -- announcements, leave requests and messages so every screen has data.
 -- Any of those two accounts that doesn't exist is simply skipped.
 --
@@ -29,15 +29,15 @@ declare
   v_lab1      uuid := '00000000-0000-0000-0000-0000000000a3';
   v_os_teacher uuid;  -- teaches CS303 and MA301 (teacher2 if it exists, else Prof. Nithya)
 begin
-  select id into v_teacher  from auth.users where email = 'teacher@unisphere.test';
-  select id into v_teacher2 from auth.users where email = 'teacher2@unisphere.com';
-  select id into v_admin    from auth.users where email = 'admin@unisphere.test';
-  select id into v_s1       from auth.users where email = 'student1@unisphere.test';
-  select id into v_s2       from auth.users where email = 'student2@unisphere.test';
-  select id into v_s3       from auth.users where email = 'student3@unisphere.com';
+  select id into v_teacher  from auth.users where email = 'nithya.s@atriauniversity.edu.in';
+  select id into v_teacher2 from auth.users where email = 'buradavenkata.r@atriauniversity.edu.in';
+  select id into v_admin    from auth.users where email = 'anupama.s@atriauniversity.edu.in';
+  select id into v_s1       from auth.users where email = 'thanuja.r@atriauniversity.edu.in';
+  select id into v_s2       from auth.users where email = 'sanghavi.s@atriauniversity.edu.in';
+  select id into v_s3       from auth.users where email = 'akshay.a@atriauniversity.edu.in';
 
   if v_teacher is null or v_s1 is null or v_s2 is null then
-    raise exception 'Run seed.sql first (teacher@, student1@ and student2@unisphere.test must exist)';
+    raise exception 'Run seed.sql first (teacher@, student1@ and sanghavi.s@atriauniversity.edu.in must exist)';
   end if;
   v_os_teacher := coalesce(v_teacher2, v_teacher);
 

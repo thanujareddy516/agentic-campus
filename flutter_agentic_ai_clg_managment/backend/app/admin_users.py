@@ -16,6 +16,7 @@ import re
 
 from postgrest.exceptions import APIError
 
+from . import config
 from .database import ApiError, Caller, service_client
 
 EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
@@ -31,6 +32,13 @@ def _find_user_id(email: str) -> str | None:
     return rows[0]["id"] if rows else None
 
 
+def is_college_email(email: str) -> bool:
+    return email.lower().endswith("@" + config.EMAIL_DOMAIN)
+
+
+COLLEGE_EMAIL_ONLY = f"Only Atria University emails (@{config.EMAIL_DOMAIN}) can be used"
+
+
 def create_user(body: dict) -> dict:
     svc = service_client()
     email = _text(body.get("email")).lower()
@@ -39,6 +47,8 @@ def create_user(body: dict) -> dict:
     role = _text(body.get("role"))
     if not EMAIL_RE.match(email):
         raise ApiError(400, "A valid email is required")
+    if not is_college_email(email):
+        raise ApiError(400, COLLEGE_EMAIL_ONLY)
     if len(password) < 8:
         raise ApiError(400, "Password must be at least 8 characters")
     if not full_name:
@@ -198,6 +208,8 @@ def update_user(caller: Caller, body: dict) -> dict:
     if new_email and new_email != email:
         if not EMAIL_RE.match(new_email):
             raise ApiError(400, "The new email isn't valid")
+        if not is_college_email(new_email):
+            raise ApiError(400, COLLEGE_EMAIL_ONLY)
         if svc.table("profiles").select("id").eq("email", new_email).limit(1).execute().data:
             raise ApiError(400, "Another account already uses that email")
         try:

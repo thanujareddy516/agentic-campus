@@ -3,16 +3,16 @@
 -- Safe to run again. Any account below that doesn't exist yet is skipped,
 -- so you can run it now and again after creating the missing logins.
 --
---   Dean:     Dr. Anupama        admin@unisphere.test
---   Faculty:  Prof. Nithya       teacher@unisphere.test     CS301, CS302
---             Prof. Rohith       teacher2@unisphere.com     CS303, MA301
+--   Dean:     Dr. Anupama        anupama.s@atriauniversity.edu.in
+--   Faculty:  Prof. Nithya       nithya.s@atriauniversity.edu.in     CS301, CS302
+--             Prof. Rohith       buradavenkata.r@atriauniversity.edu.in     CS303, MA301
 --             Prof. Varsha       teacher3@unisphere.test    CS304
 --             Prof. Gourish      teacher4@unisphere.test    CS305
 --             Prof. Vibha        teacher5@unisphere.test    HS301
---   Students: Thanuja R          student1@unisphere.test    CSE21001
---             Sanghavi S         student2@unisphere.test    CSE21002
---             Akshay A           student3@unisphere.com     CSE21003
---             Jashan S           student4@unisphere.test    CSE21004
+--   Students: Thanuja R          thanuja.r@atriauniversity.edu.in    CSE21001
+--             Sanghavi S         sanghavi.s@atriauniversity.edu.in    CSE21002
+--             Akshay A           akshay.a@atriauniversity.edu.in     CSE21003
+--             Jashan S           jashan.s@atriauniversity.edu.in    CSE21004
 --
 -- Create a missing login first: Authentication -> Users -> Add user ->
 -- Create new user (tick Auto Confirm User). Then SQL Editor -> paste -> Run.
@@ -42,16 +42,16 @@ declare
   v_room204  uuid := '00000000-0000-0000-0000-0000000000a1';
   v_lab1     uuid := '00000000-0000-0000-0000-0000000000a3';
 begin
-  select id into v_nithya   from auth.users where email = 'teacher@unisphere.test';
-  select id into v_rohith   from auth.users where email = 'teacher2@unisphere.com';
+  select id into v_nithya   from auth.users where email = 'nithya.s@atriauniversity.edu.in';
+  select id into v_rohith   from auth.users where email = 'buradavenkata.r@atriauniversity.edu.in';
   select id into v_varsha   from auth.users where email = 'teacher3@unisphere.test';
   select id into v_gourish  from auth.users where email = 'teacher4@unisphere.test';
   select id into v_vibha    from auth.users where email = 'teacher5@unisphere.test';
-  select id into v_anupama  from auth.users where email = 'admin@unisphere.test';
-  select id into v_thanuja  from auth.users where email = 'student1@unisphere.test';
-  select id into v_sanghavi from auth.users where email = 'student2@unisphere.test';
-  select id into v_akshay   from auth.users where email = 'student3@unisphere.com';
-  select id into v_jashan   from auth.users where email = 'student4@unisphere.test';
+  select id into v_anupama  from auth.users where email = 'anupama.s@atriauniversity.edu.in';
+  select id into v_thanuja  from auth.users where email = 'thanuja.r@atriauniversity.edu.in';
+  select id into v_sanghavi from auth.users where email = 'sanghavi.s@atriauniversity.edu.in';
+  select id into v_akshay   from auth.users where email = 'akshay.a@atriauniversity.edu.in';
+  select id into v_jashan   from auth.users where email = 'jashan.s@atriauniversity.edu.in';
 
   if v_nithya is null or v_thanuja is null or v_sanghavi is null then
     raise exception 'Run seed.sql and seed_more.sql first';

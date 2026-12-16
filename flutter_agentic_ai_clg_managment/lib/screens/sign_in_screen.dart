@@ -66,6 +66,13 @@ class _SignInScreenState extends State<SignInScreen> {
     }
   }
 
+  // Only Atria University accounts can use Univerze (the database enforces it too).
+  static const _collegeDomain = '@atriauniversity.edu.in';
+  static const _collegeOnly =
+      'Please use your Atria college email (name$_collegeDomain).';
+  bool _isCollegeEmail(String email) =>
+      email.toLowerCase().endsWith(_collegeDomain);
+
   // New accounts start inactive: the Dean approves them in Manage Accounts.
   Future<void> _createAccount() async {
     if (!widget.authReady || _loading) return;
@@ -76,6 +83,8 @@ class _SignInScreenState extends State<SignInScreen> {
       problem = 'Enter your full name.';
     } else if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
       problem = 'Enter a valid email.';
+    } else if (!_isCollegeEmail(email)) {
+      problem = _collegeOnly;
     } else if (_password.text.length < 8) {
       problem = 'Password must be at least 8 characters.';
     } else if (_password.text != _confirm.text) {
@@ -124,6 +133,10 @@ class _SignInScreenState extends State<SignInScreen> {
 
   Future<void> _signIn() async {
     if (!widget.authReady || _loading) return;
+    if (!_isCollegeEmail(_email.text.trim())) {
+      setState(() => _error = _collegeOnly);
+      return;
+    }
     setState(() {
       _loading = true;
       _error = null;
@@ -234,7 +247,8 @@ class _SignInScreenState extends State<SignInScreen> {
                         AutofillHints.email,
                       ],
                       decoration: const InputDecoration(
-                        labelText: 'Email',
+                        labelText: 'College email',
+                        hintText: 'name@atriauniversity.edu.in',
                         prefixIcon: Icon(Icons.email_outlined),
                         border: OutlineInputBorder(),
                       ),

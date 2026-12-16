@@ -34,5 +34,8 @@ DOCUMENT_CONTEXT_CHARS = 60_000  # uploaded-document text the AI sees per messag
 
 TIMEZONE = "Asia/Kolkata"
 
+# Only Atria University accounts can use the app (the database enforces this too).
+EMAIL_DOMAIN = "atriauniversity.edu.in"
+
 # Which websites may call this server from a browser (Flutter web). "*" = any.
 ALLOWED_ORIGINS = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "*").split(",") if o.strip()]

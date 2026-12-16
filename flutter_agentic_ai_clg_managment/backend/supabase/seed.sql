@@ -4,11 +4,11 @@
 -- BEFORE running: create these 3 users in the Supabase dashboard
 --   Authentication -> Users -> Add user -> Create new user
 --   (tick "Auto Confirm User"):
---     teacher@unisphere.test
---     student1@unisphere.test
---     student2@unisphere.test
+--     nithya.s@atriauniversity.edu.in
+--     thanuja.r@atriauniversity.edu.in
+--     sanghavi.s@atriauniversity.edu.in
 --
--- Optional: admin@unisphere.test (the Dean). If it exists, it becomes admin.
+-- Optional: anupama.s@atriauniversity.edu.in (the Dean). If it exists, it becomes admin.
 --
 -- Then: SQL Editor -> paste this file -> Run. Safe to run more than once.
 --
@@ -27,12 +27,12 @@ declare
   v_c2       uuid := '00000000-0000-0000-0000-0000000000c2';
   v_room     uuid := '00000000-0000-0000-0000-0000000000a1';
 begin
-  select id into v_teacher from auth.users where email = 'teacher@unisphere.test';
-  select id into v_s1      from auth.users where email = 'student1@unisphere.test';
-  select id into v_s2      from auth.users where email = 'student2@unisphere.test';
+  select id into v_teacher from auth.users where email = 'nithya.s@atriauniversity.edu.in';
+  select id into v_s1      from auth.users where email = 'thanuja.r@atriauniversity.edu.in';
+  select id into v_s2      from auth.users where email = 'sanghavi.s@atriauniversity.edu.in';
 
   if v_teacher is null or v_s1 is null or v_s2 is null then
-    raise exception 'Create teacher@, student1@ and student2@unisphere.test in Authentication -> Users first';
+    raise exception 'Create teacher@, student1@ and sanghavi.s@atriauniversity.edu.in in Authentication -> Users first';
   end if;
 
   -- Reference data
@@ -97,7 +97,7 @@ begin
   end if;
 
   -- The Dean (optional user)
-  select id into v_admin from auth.users where email = 'admin@unisphere.test';
+  select id into v_admin from auth.users where email = 'anupama.s@atriauniversity.edu.in';
   if v_admin is not null then
     update public.profiles set role = 'admin', full_name = 'Dr. Anupama',
            employee_id = 'EMP-0001', department_id = v_dept

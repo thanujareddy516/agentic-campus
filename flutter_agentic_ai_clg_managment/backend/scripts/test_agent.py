@@ -19,6 +19,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import httpx
+from test_accounts import email_for
 from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
@@ -38,17 +39,17 @@ def check(condition: bool, label: str, detail="") -> None:
 
 
 def login(user: str) -> str:
-    """Signs in as <user>@unisphere.test, trying each password in TEST_PASSWORD."""
+    """Signs in as the demo account for <user>, trying each password in TEST_PASSWORD."""
     if user not in _tokens:
         for password in PASSWORDS:
             r = http.post(f"{SUPABASE_URL}/auth/v1/token?grant_type=password",
                           headers={"apikey": PUBLISHABLE_KEY},
-                          json={"email": f"{user}@unisphere.test", "password": password})
+                          json={"email": email_for(user), "password": password})
             if r.status_code == 200:
                 _tokens[user] = r.json()["access_token"]
                 break
         else:
-            raise SystemExit(f"Login failed for {user}@unisphere.test - check TEST_PASSWORD in .env")
+            raise SystemExit(f"Login failed for {email_for(user)} - check TEST_PASSWORD in .env")
     return _tokens[user]
 
 
@@ -104,7 +105,7 @@ r = post("student1", {"message": "hi", "conversation_id": "00000000-0000-0000-00
 check(r["status"] == 404, "unknown / someone else's conversation -> 404", r)
 r = post("student1", {"action": "create_user"}, "/admin/users")
 check(r["status"] == 403, "students can't use the Dean's account tools", r)
-r = post("teacher", {"action": "set_password", "email": "student1@unisphere.test", "password": "12345678"}, "/admin/users")
+r = post("teacher", {"action": "set_password", "email": "thanuja.r@atriauniversity.edu.in", "password": "12345678"}, "/admin/users")
 check(r["status"] == 403, "teachers can't use the Dean's account tools", r)
 
 # --------------------------------------------------------------------- read tools + follow-ups

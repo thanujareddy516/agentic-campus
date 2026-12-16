@@ -91,6 +91,8 @@ def get_caller(authorization: str | None) -> Caller:
     )
     if not rows:
         raise ApiError(403, "Profile not found")
+    if not (rows[0].get("email") or "").lower().endswith("@" + config.EMAIL_DOMAIN):
+        raise ApiError(403, f"Only Atria University accounts (@{config.EMAIL_DOMAIN}) can use Univerze.")
     if not rows[0]["is_active"]:
         raise ApiError(403, "Your account is deactivated. Please contact the Dean's office.")
     return Caller(db=db, profile=rows[0])

@@ -267,8 +267,9 @@ of `localhost`.
 ## Setting up a fresh Supabase project
 
 1. In **SQL Editor**, run each file in `supabase/migrations/` in order.
-2. Open **Authentication → Users → Add user** (tick Auto Confirm) and create `teacher@`,
-   `student1@` and `student2@unisphere.test`. You can also add `admin@unisphere.test`.
+2. Open **Authentication → Users → Add user** (tick Auto Confirm) and create
+   `nithya.s@`, `thanuja.r@` and `sanghavi.s@atriauniversity.edu.in`. You can also add
+   `anupama.s@atriauniversity.edu.in` (the Dean).
 3. In **SQL Editor**, run `supabase/seed.sql`.
 
 ## Tests

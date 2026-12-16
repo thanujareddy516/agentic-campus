@@ -19,6 +19,7 @@ import time
 from pathlib import Path
 
 import httpx
+from test_accounts import email_for
 from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
@@ -39,7 +40,7 @@ def token(user):
         return cached[0]
     for pw in PASSWORDS:
         r = http.post(f"{SUPABASE_URL}/auth/v1/token?grant_type=password", headers={"apikey": PUBLISHABLE_KEY},
-                      json={"email": f"{user}@unisphere.test", "password": pw})
+                      json={"email": email_for(user), "password": pw})
         if r.status_code == 200:
             _tokens[user] = (r.json()["access_token"], time.time())
             return _tokens[user][0]

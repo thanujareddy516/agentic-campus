@@ -13,6 +13,9 @@ import { PGlite } from "@electric-sql/pglite";
 const root = join(import.meta.dirname, "..", "supabase");
 const db = new PGlite();
 const ids = {};
+// Demo accounts (seed.sql) -> the short names the tests use.
+const NAMES = { "nithya.s": "teacher", "thanuja.r": "student1", "sanghavi.s": "student2", "anupama.s": "admin" };
+const testName = (email) => NAMES[email.split("@")[0]] ?? email.split("@")[0];
 const C1 = "00000000-0000-0000-0000-0000000000c1";
 const C2 = "00000000-0000-0000-0000-0000000000c2";
 
@@ -67,18 +70,18 @@ before(async () => {
   for (const f of migrations) await db.exec(readFileSync(join(root, "migrations", f), "utf8"));
 
   await db.exec(`insert into auth.users (email) values
-    ('teacher@unisphere.test'), ('student1@unisphere.test'), ('student2@unisphere.test'),
-    ('admin@unisphere.test'), ('outsider@unisphere.test');`);
+    ('nithya.s@atriauniversity.edu.in'), ('thanuja.r@atriauniversity.edu.in'), ('sanghavi.s@atriauniversity.edu.in'),
+    ('anupama.s@atriauniversity.edu.in'), ('outsider@atriauniversity.edu.in');`);
   const seed = readFileSync(join(root, "seed.sql"), "utf8");
   await db.exec(seed);
   await db.exec(seed); // seed must be safe to re-run
-  for (const r of (await db.query(`select email, id from auth.users`)).rows) ids[r.email.split("@")[0]] = r.id;
+  for (const r of (await db.query(`select email, id from auth.users`)).rows) ids[testName(r.email)] = r.id;
 });
 
 // ---------------------------------------------------------------- profiles
 test("signup creates profiles; seed sets roles", async () => {
   const r = await db.query(`select email, role from public.profiles order by email`);
-  const roles = Object.fromEntries(r.rows.map((x) => [x.email.split("@")[0], x.role]));
+  const roles = Object.fromEntries(r.rows.map((x) => [testName(x.email), x.role]));
   assert.deepEqual(roles, { admin: "admin", outsider: "student", student1: "student", student2: "student", teacher: "teacher" });
 });
 
@@ -220,7 +223,7 @@ test("uploaded documents are private to the uploader", async () => {
 // ---------------------------------------------------------------- automatic enrolment
 test("new students are enrolled automatically; teachers are not", async () => {
   // A brand-new sign-up after the courses exist.
-  const r = await db.query(`insert into auth.users (email) values ('newstudent@unisphere.test') returning id`);
+  const r = await db.query(`insert into auth.users (email) values ('newstudent@atriauniversity.edu.in') returning id`);
   const id = r.rows[0].id;
   const codes = async () => (await db.query(
     `select coalesce(string_agg(c.code, ',' order by c.code), '') s from student_enrollments e
@@ -246,13 +249,13 @@ test("automatic enrolment follows the department; courses the Dean chose are kep
     insert into courses (id, code, name, department_id) values
       ('00000000-0000-0000-0000-0000000000e2', 'MX101', 'Calculus', '00000000-0000-0000-0000-0000000000e1');
     insert into timetable_entries (course_id, faculty_id, day_of_week, start_time, end_time)
-      select '00000000-0000-0000-0000-0000000000e2', id, 6, '09:00', '10:00' from profiles where email = 'teacher@unisphere.test';`);
+      select '00000000-0000-0000-0000-0000000000e2', id, 6, '09:00', '10:00' from profiles where email = 'nithya.s@atriauniversity.edu.in';`);
   const codes = async (id) => (await db.query(
     `select coalesce(string_agg(c.code || case when e.auto_enrolled then '' else '*' end, ',' order by c.code), '') s
      from student_enrollments e join courses c on c.id = e.course_id where e.student_id = $1`, [id])).rows[0].s;
 
   // Step 1 (as the Dean's account creation does): the login is created -> profile without a department.
-  const id = (await db.query(`insert into auth.users (email) values ('deanmade@unisphere.test') returning id`)).rows[0].id;
+  const id = (await db.query(`insert into auth.users (email) values ('deanmade@atriauniversity.edu.in') returning id`)).rows[0].id;
   assert.equal(await codes(id), "CS301,CS302,MX101", "no department yet: every scheduled course");
 
   // Step 2: the Dean set a course on purpose (upsert with auto_enrolled = false).
@@ -277,7 +280,7 @@ test("public sign-ups wait for the Dean's approval", async () => {
   // A stranger signs up with the public key (no created_by = 'dean').
   const id = (await db.query(
     `insert into auth.users (email, raw_user_meta_data, raw_app_meta_data)
-     values ('signup@unisphere.test', '{"full_name": "New Person"}', '{"provider": "email"}') returning id`)).rows[0].id;
+     values ('signup@atriauniversity.edu.in', '{"full_name": "New Person"}', '{"provider": "email"}') returning id`)).rows[0].id;
   ids.signup = id;
   const p = (await db.query(`select role, is_active, full_name from profiles where id = $1`, [id])).rows[0];
   assert.deepEqual(p, { role: "student", is_active: false, full_name: "New Person" }, "starts as an inactive student");
@@ -403,4 +406,13 @@ test("only the creator teacher or Dean can delete a course", async () => {
   assert.equal((await as("teacher", remove, ["DEL2"])).rows.length, 0);
   assert.equal(await one("teacher", remove, ["DEL1"]), "DEL1");
   assert.equal(await one("admin", remove, ["DEL2"]), "DEL2");
+});
+
+test("only Atria University emails can have an account", async () => {
+  const add = (email) => db.query(`insert into auth.users (email) values ($1)`, [email]);
+  await assert.rejects(add("stranger@gmail.com"), /Atria University emails/, "gmail sign-up is refused");
+  await assert.rejects(add("fake@atriauniversity.edu.in.evil.com"), /Atria University emails/, "look-alike domain refused");
+  await add("NewPerson@AtriaUniversity.edu.in"); // any capitalisation of the real domain works
+  await assert.rejects(db.query(`update auth.users set email = 'moved@gmail.com' where id = $1`, [ids.student1]),
+    /Atria University emails/, "cannot change an email to a non-Atria one");
 });

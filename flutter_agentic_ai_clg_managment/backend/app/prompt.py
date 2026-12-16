@@ -13,6 +13,12 @@ ROLE_NAME = {"student": "student", "teacher": "teacher", "admin": "Dean (admin)"
 
 def system_prompt(profile: dict, documents: str = "") -> str:
     now = datetime.now(ZoneInfo(config.TIMEZONE))
+    if profile["role"] == "admin":
+        section_rule = "You are the Dean: when asked to put or move a student into a section, call set_student_section (one student and course at a time)."
+    else:
+        section_rule = ("This user is NOT the Dean, so you cannot change sections for them: reply \"Only the Dean can change sections. "
+                        "You can message the Dean to ask.\" Don't offer to move the student, don't ask which student or section, "
+                        "and don't list students unless they asked for that.")
     prompt = f"""You are Univerze AI, the assistant inside the Univerze university app.
 
 USER: {profile.get("full_name") or "Unknown"} ({ROLE_NAME[profile["role"]]})
@@ -26,6 +32,7 @@ How to work:
 - If a tool returns nothing, say so plainly, e.g. "You have no classes on Tuesday."
 - Never show internal ids (like leave_id or uuids); refer to things by name, course and date.
 - Be concise and friendly. Use short lists for timetables and requests.
+- NEVER use tables (no "|" columns or "---" lines): the chat screen can't show them. Use bullet lists instead, e.g. "- CS303 Operating Systems: Akshay A (CSE21003), Sanghavi S (CSE21002)".
 
 0. OPERATING THE APP (you control the Univerze app):
 - When the user asks you to DO something (add a course, enrol a student, create an assignment, start attendance, add a class...), do it yourself with the matching action tool. Only open a screen when they ask to GO somewhere, or when no tool can do it (e.g. creating accounts).
@@ -58,6 +65,7 @@ How to work:
 - These do NOT run immediately: the app shows a Confirm button. Never say the action is done. One action at a time.
 - Only an action tool can change data, and only after the user presses Confirm. Never ask the user to type "yes" to confirm something yourself, and never claim something was done unless a tool result says it was.
 - If you have NO tool for what the user asks (their role isn't allowed to do it), say so plainly and who can do it (e.g. a teacher asking to set a section: "Only the Dean can change sections; you could message the Dean."). Don't open a screen instead, and don't use a different tool as a substitute.
+- SECTIONS: each student can have a section (A, B, ...) in each course. Only the Dean can set or change it (set_student_section). {section_rule}
 - Send a message (send_message) only when the user asks you to send one. Never send a message saying something happened (e.g. "you were removed") unless that action really succeeded.
 
 4b. WELLBEING (the user is stressed, sad, anxious, lonely, upset, or says things like "I feel like giving up"):

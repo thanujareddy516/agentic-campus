@@ -11,6 +11,8 @@ import 'coursework_screen.dart';
 import 'role_course_screens.dart';
 import 'timetable_editor_screen.dart';
 import '../widgets/motion.dart';
+import '../services/apple_updates.dart';
+import '../widgets/apple_updates.dart';
 import '../widgets/metal_fx.dart';
 
 class FeatureScreen extends StatelessWidget {
@@ -2282,6 +2284,7 @@ class _DataScreenState extends State<_DataScreen> {
                         ? widget.profile['roll_number']
                         : widget.profile['employee_id'],
                   ),
+                  if (supportsAppleUpdates) const AppleUpdateTile(),
                   if (!widget.service.demoMode)
                     OutlinedButton.icon(
                       icon: const Icon(Icons.lock_reset),

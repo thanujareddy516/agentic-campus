@@ -10,6 +10,8 @@ class MainFlutterWindow: NSWindow {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
 
+    BleLab.register(with: flutterViewController.registrar(forPlugin: "BleLab"))
+
     super.awakeFromNib()
   }
 }

@@ -156,7 +156,7 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
           _broadcasting = true;
           _requestDelivered = false;
           _status = _isWindows && _windowsBle!.scanningOnly
-              ? 'This laptop cannot broadcast. Use Confirm attendance with a teacher phone nearby.'
+              ? 'This laptop cannot broadcast. Use Confirm attendance with the teacher’s device nearby.'
               : 'Broadcasting for ${beacon['course_name']}. Keep this screen open.';
         });
         _confirmationPoll?.cancel();
@@ -228,9 +228,7 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
     setState(() {
       _sending = true;
       _requestDelivered = false;
-      _status = _isWindows
-          ? 'Looking for the teacher’s Bluetooth device…'
-          : 'Looking for the teacher’s phone…';
+      _status = 'Looking for the teacher’s Bluetooth device…';
     });
 
     try {

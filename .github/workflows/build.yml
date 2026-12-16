@@ -1,4 +1,4 @@
-name: Build Android & iOS
+name: Build Android, iOS & macOS
 
 on:
   push:
@@ -128,7 +128,7 @@ jobs:
       - run: flutter pub get
 
       # Unsigned: must be re-signed (e.g. Sideloadly/AltStore) before it installs on a device.
-      - run: flutter build ios --release --no-codesign
+      - run: flutter build ios --release --no-codesign --build-number=${{ github.run_number }}
 
       - run: |
           mkdir -p Payload
@@ -139,4 +139,25 @@ jobs:
         with:
           name: app-release-unsigned-ipa
           path: flutter_agentic_ai_clg_managment/app-release-unsigned.ipa
+          if-no-files-found: error
+
+  build-macos:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: flutter_agentic_ai_clg_managment
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build macos --release --build-number=${{ github.run_number }}
+      - name: Archive the Mac build for release preparation
+        run: ditto -c -k --keepParent build/macos/Build/Products/Release/*.app Univerze-mac.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: univerze-macos
+          path: flutter_agentic_ai_clg_managment/Univerze-mac.zip
           if-no-files-found: error

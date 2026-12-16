@@ -12,6 +12,8 @@ import 'screens/feature_screen.dart';
 import 'screens/sign_in_screen.dart';
 import 'services/unisphere_service.dart';
 import 'services/update_checker.dart';
+import 'services/apple_updates.dart';
+import 'widgets/apple_updates.dart';
 import 'widgets/univerze_brand.dart';
 
 // Public connection settings, built in so the app works for everyone.
@@ -964,8 +966,8 @@ class _UniSphereHomeState extends State<UniSphereHome>
     }
   }
 
-  /// Android app only: if GitHub has a newer APK, offer to download it.
   Future<void> _checkForUpdate() async {
+    if (supportsAppleUpdates) return checkAppleUpdates(context);
     final latest = await newerBuildAvailable();
     if (latest == null || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);

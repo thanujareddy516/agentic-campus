@@ -3,13 +3,13 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:universal_ble/universal_ble.dart';
 
-/// Checks Bluetooth before starting attendance on Android, iOS, and Windows.
+/// Checks Bluetooth before starting attendance on Android, iOS, macOS, and Windows.
 Future<bool> ensureAttendanceBluetooth(BuildContext context) async {
   if (kIsWeb) {
     if (context.mounted) {
       await _showBluetoothMessage(
         context,
-        'Bluetooth attendance is available in the Android, iOS, and Windows apps.',
+        'Bluetooth attendance is available in the Android, iOS, macOS, and Windows apps.',
       );
     }
     return false;
@@ -43,7 +43,9 @@ Future<bool> ensureAttendanceBluetooth(BuildContext context) async {
     if (context.mounted) {
       await _showBluetoothMessage(
         context,
-        defaultTargetPlatform == TargetPlatform.iOS
+        defaultTargetPlatform == TargetPlatform.macOS
+            ? 'Turn on Bluetooth and allow Univerze in System Settings → Privacy & Security → Bluetooth.'
+            : defaultTargetPlatform == TargetPlatform.iOS
             ? 'Turn on Bluetooth in Control Center or Settings, allow Bluetooth access, then try again.'
             : 'Bluetooth is off or its permission was denied. Turn on Bluetooth, allow the requested permission, then try again.',
       );
@@ -51,6 +53,7 @@ Future<bool> ensureAttendanceBluetooth(BuildContext context) async {
     return false;
   } on MissingPluginException {
     if (defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.macOS ||
         defaultTargetPlatform == TargetPlatform.iOS) {
       if (context.mounted) {
         await _showBluetoothMessage(

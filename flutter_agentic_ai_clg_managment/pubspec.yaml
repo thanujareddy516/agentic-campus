@@ -43,6 +43,7 @@ dependencies:
 
   material_ui: any
   universal_ble: 3.5.0
+  package_info_plus: ^10.2.2
 dev_dependencies:
   flutter_test:
     sdk: flutter

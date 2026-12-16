@@ -361,7 +361,7 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
                 child: ListTile(
                   leading: const Icon(Icons.info_outline_rounded),
                   title: const Text(
-                    'Bluetooth scanning requires the mobile or Windows app',
+                    'Use the Android, iOS, macOS, or Windows app for Bluetooth scanning',
                   ),
                   subtitle: const Text(
                     'In Chrome, select a course and use manual attendance below.',

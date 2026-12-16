@@ -18,17 +18,11 @@ Future<bool> ensureAttendanceBluetooth(BuildContext context) async {
   if (defaultTargetPlatform == TargetPlatform.windows) {
     try {
       final state = await UniversalBle.getBluetoothAvailabilityState();
-      final capabilities = await UniversalBlePeripheral.getCapabilities();
-      if (state == AvailabilityState.poweredOn &&
-          capabilities.supportsPeripheralMode) {
-        return true;
-      }
+      if (state == AvailabilityState.poweredOn) return true;
       if (context.mounted) {
         await _showBluetoothMessage(
           context,
-          state != AvailabilityState.poweredOn
-              ? 'Turn on Bluetooth in Windows Settings, then try again.'
-              : 'This laptop cannot host the Bluetooth check-in service.',
+          'Turn on Bluetooth in Windows Settings, then try again.',
         );
       }
     } catch (error) {

@@ -37,6 +37,7 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
   late final Future<List<Map<String, dynamic>>> _courses;
   final Set<String> _seen = {};
   final Set<String> _confirmed = {};
+  final Set<String> _confirmedTokens = {};
   final Set<String> _saving = {};
   final Map<String, DateTime> _seenTokens = {};
   final Map<String, DateTime> _pendingTokens = {};
@@ -87,6 +88,10 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
     final now = DateTime.now();
     _forgetOldTokens(now);
     _seenTokens[token] = now;
+    if (_isWindows && _windowsBle!.scanOnly) {
+      await _saveCheckIn(token);
+      return;
+    }
     final pending = _pendingTokens.remove(token);
     if (pending != null && now.difference(pending).inSeconds < 15) {
       await _saveCheckIn(token);
@@ -94,6 +99,13 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
   }
 
   Future<void> _onCheckIn(List<int> payload) async {
+    // Windows laptops that cannot advertise still prove proximity by writing
+    // the token to the teacher's BLE GATT service.
+    final directToken = RollBeacon.tokenFromDirectCheckIn(payload);
+    if (_scanning && directToken != null) {
+      await _saveCheckIn(directToken);
+      return;
+    }
     final token = RollBeacon.tokenFromCheckIn(payload);
     if (!_scanning || token == null) return;
     final now = DateTime.now();
@@ -115,7 +127,10 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
 
   Future<void> _saveCheckIn(String token) async {
     final sessionId = _sessionId;
-    if (sessionId == null || !_scanning || !_saving.add(token)) {
+    if (sessionId == null ||
+        !_scanning ||
+        _confirmedTokens.contains(token) ||
+        !_saving.add(token)) {
       return;
     }
     try {
@@ -125,6 +140,7 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
       );
       if (mounted && _sessionId == sessionId) {
         setState(() {
+          _confirmedTokens.add(token);
           _seen.add(roll);
           _confirmed.add(roll);
           _status = 'Attendance saved for $roll.';
@@ -177,11 +193,14 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
         setState(() {
           _seen.clear();
           _confirmed.clear();
+          _confirmedTokens.clear();
           _saving.clear();
           _seenTokens.clear();
           _pendingTokens.clear();
           _scanning = true;
-          _status = 'Scanning for students. Keep this screen open.';
+          _status = _isWindows && _windowsBle!.scanOnly
+              ? 'Scanning for student beacons. Students are marked when detected; keep this screen open.'
+              : 'Scanning for students. Keep this screen open.';
         });
       }
     } on PlatformException catch (e) {

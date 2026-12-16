@@ -651,7 +651,7 @@ class UniSphereService {
     final rows = await client!
         .from('attendance_records')
         .select(
-          'status,checked_in_at,attendance_sessions(session_date,closed_at,courses(code,name))',
+          'session_id,status,checked_in_at,attendance_sessions(session_date,closed_at,courses(code,name))',
         )
         .eq('student_id', userId)
         .order('created_at', ascending: false);

@@ -8,6 +8,14 @@ void main() {
     expect(uuid, 'a71c5e20-0123-4567-89ab-cdef12345678');
     expect(RollBeacon.tokenFromUuid(uuid), token);
     expect(RollBeacon.tokenFromCheckIn(RollBeacon.checkInToken(token)), token);
+    expect(
+      RollBeacon.tokenFromDirectCheckIn(RollBeacon.directCheckInToken(token)),
+      token,
+    );
+    expect(
+      RollBeacon.tokenFromDirectCheckIn(RollBeacon.checkInToken(token)),
+      isNull,
+    );
     expect(uuid, isNot(contains('CSE-2026-014')));
   });
 

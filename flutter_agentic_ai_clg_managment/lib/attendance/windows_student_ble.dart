@@ -13,6 +13,7 @@ class WindowsStudentBle {
 
   String? _advertisedUuid;
   String? _teacherDeviceId;
+  bool scanningOnly = false;
 
   Future<void> startBeacon(String token) async {
     final uuid = RollBeacon.uuidForToken(token);
@@ -24,7 +25,8 @@ class WindowsStudentBle {
     }
     final capabilities = await UniversalBlePeripheral.getCapabilities();
     if (!capabilities.supportsPeripheralMode) {
-      throw StateError('This laptop cannot broadcast the attendance signal.');
+      scanningOnly = true;
+      return;
     }
     try {
       await registerWindowsBleService(
@@ -44,12 +46,12 @@ class WindowsStudentBle {
       _advertisedUuid = uuid;
     } catch (_) {
       await stopBeacon();
-      rethrow;
+      scanningOnly = true;
     }
   }
 
   Future<void> checkIn(Uint8List payload) async {
-    if (_advertisedUuid == null) {
+    if (_advertisedUuid == null && !scanningOnly) {
       throw StateError('Start broadcasting before check-in.');
     }
     final teacher = await _findTeacher();
@@ -111,6 +113,7 @@ class WindowsStudentBle {
 
   Future<void> stopBeacon() async {
     _advertisedUuid = null;
+    scanningOnly = false;
     try {
       await UniversalBlePeripheral.stopAdvertising();
     } catch (_) {

@@ -40,7 +40,10 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
   bool _requestDelivered = false;
   bool _preparingBluetooth = false;
   Timer? _beaconRefresh;
+  Timer? _confirmationPoll;
+  bool _checkingConfirmation = false;
   String? _token;
+  String? _sessionId;
   String _status = '';
   late Future<List<Map<String, dynamic>>> _records;
 
@@ -73,6 +76,7 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
   @override
   void dispose() {
     _beaconRefresh?.cancel();
+    _confirmationPoll?.cancel();
     if (_isWindows) {
       unawaited(_windowsBle!.stop());
     } else {
@@ -119,6 +123,7 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
       if (!mounted) return;
       if (beacon == null) {
         _beaconRefresh?.cancel();
+        _confirmationPoll?.cancel();
         if (_isWindows) {
           await _windowsBle!.stop();
         } else {
@@ -128,6 +133,7 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
           setState(() {
             _broadcasting = false;
             _token = null;
+            _sessionId = null;
             _status = 'No open attendance session for your courses. Ask the teacher to start one.';
           });
         }
@@ -146,14 +152,22 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
       if (mounted) {
         setState(() {
           _token = token;
+          _sessionId = beacon['session_id'].toString();
           _broadcasting = true;
           _requestDelivered = false;
-          _status =
-              'Broadcasting for ${beacon['course_name']}. Keep this screen open.';
+          _status = _isWindows && _windowsBle!.scanningOnly
+              ? 'This laptop cannot broadcast. Use Confirm attendance with a teacher phone nearby.'
+              : 'Broadcasting for ${beacon['course_name']}. Keep this screen open.';
         });
+        _confirmationPoll?.cancel();
+        _confirmationPoll = Timer.periodic(
+          const Duration(seconds: 5),
+          (_) => _pollConfirmation(),
+        );
       }
     } catch (error) {
       _beaconRefresh?.cancel();
+      _confirmationPoll?.cancel();
       if (_isWindows) {
         await _windowsBle!.stop();
       } else {
@@ -163,9 +177,38 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
         setState(() {
           _broadcasting = false;
           _token = null;
+          _sessionId = null;
           _status = 'Could not refresh attendance signal: $error';
         });
       }
+    }
+  }
+
+  Future<void> _pollConfirmation() async {
+    final sessionId = _sessionId;
+    if (sessionId == null || !_broadcasting || _checkingConfirmation) return;
+    _checkingConfirmation = true;
+    try {
+      final records = await widget.service.loadMyAttendance();
+      if (!mounted || _sessionId != sessionId) return;
+      if (records.any(
+        (row) =>
+            row['session_id']?.toString() == sessionId &&
+            row['status'] == 'present',
+      )) {
+        _beaconRefresh?.cancel();
+        _confirmationPoll?.cancel();
+        setState(() {
+          _requestDelivered = true;
+          _sending = false;
+          _status = 'Attendance recorded by your teacher.';
+          _records = Future.value(records);
+        });
+      }
+    } catch (_) {
+      // A temporary network error must not interrupt the BLE radio.
+    } finally {
+      _checkingConfirmation = false;
     }
   }
 
@@ -192,7 +235,11 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
 
     try {
       if (_isWindows) {
-        await _windowsBle!.checkIn(RollBeacon.checkInToken(token));
+        await _windowsBle!.checkIn(
+          _windowsBle!.scanningOnly
+              ? RollBeacon.directCheckInToken(token)
+              : RollBeacon.checkInToken(token),
+        );
         if (mounted) {
           setState(() {
             _requestDelivered = true;
@@ -232,6 +279,7 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
 
   Future<void> _stop() async {
     _beaconRefresh?.cancel();
+    _confirmationPoll?.cancel();
     if (_isWindows) {
       await _windowsBle!.stop();
     } else {
@@ -241,6 +289,7 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
       setState(() {
         _broadcasting = false;
         _token = null;
+        _sessionId = null;
         _sending = false;
         _requestDelivered = false;
         _status = 'Broadcast stopped.';

@@ -22,6 +22,7 @@ class WindowsAttendanceBle {
 
   StreamSubscription<BleDevice>? _scanSubscription;
   bool _running = false;
+  bool scanOnly = false;
 
   Future<void> start() async {
     if (_running) return;
@@ -29,44 +30,54 @@ class WindowsAttendanceBle {
     if (adapter != AvailabilityState.poweredOn) {
       throw StateError('Turn on Bluetooth in Windows Settings and try again.');
     }
-    final capabilities = await UniversalBlePeripheral.getCapabilities();
-    if (!capabilities.supportsPeripheralMode) {
-      throw StateError('This laptop cannot host the BLE check-in service.');
-    }
-    final readiness = await UniversalBlePeripheral.getAvailabilityState();
-    if (readiness != PeripheralReadinessState.ready) {
-      throw StateError('Windows Bluetooth is not ready to host attendance.');
-    }
-
     try {
-      UniversalBlePeripheral.setWriteRequestHandlers((
-        deviceId,
-        characteristicId,
-        offset,
-        value,
-      ) {
-        if (characteristicId.toLowerCase() != checkInCharacteristic ||
-            offset != 0 ||
-            value == null ||
-            RollBeacon.tokenFromCheckIn(value) == null) {
-          return PeripheralWriteRequestResult();
+      scanOnly = false;
+      try {
+        final capabilities = await UniversalBlePeripheral.getCapabilities();
+        final readiness = await UniversalBlePeripheral.getAvailabilityState();
+        if (!capabilities.supportsPeripheralMode ||
+            readiness != PeripheralReadinessState.ready) {
+          throw StateError('BLE peripheral mode is unavailable.');
         }
-        unawaited(onCheckIn(value));
-        return PeripheralWriteRequestResult();
-      });
-      await registerWindowsBleService(
-        BlePeripheralService(
-          uuid: teacherService,
-          characteristics: [
-            BlePeripheralCharacteristic(
-              uuid: checkInCharacteristic,
-              properties: [CharacteristicProperty.write],
-              permissions: [PeripheralAttributePermission.writeable],
-            ),
-          ],
-        ),
-      );
-      await startWindowsBleAdvertising(teacherService);
+        UniversalBlePeripheral.setWriteRequestHandlers((
+          deviceId,
+          characteristicId,
+          offset,
+          value,
+        ) {
+          if (characteristicId.toLowerCase() != checkInCharacteristic ||
+              offset != 0 ||
+              value == null ||
+              (RollBeacon.tokenFromCheckIn(value) == null &&
+                  RollBeacon.tokenFromDirectCheckIn(value) == null)) {
+            return PeripheralWriteRequestResult();
+          }
+          unawaited(onCheckIn(value));
+          return PeripheralWriteRequestResult();
+        });
+        await registerWindowsBleService(
+          BlePeripheralService(
+            uuid: teacherService,
+            characteristics: [
+              BlePeripheralCharacteristic(
+                uuid: checkInCharacteristic,
+                properties: [CharacteristicProperty.write],
+                permissions: [PeripheralAttributePermission.writeable],
+              ),
+            ],
+          ),
+        );
+        await startWindowsBleAdvertising(teacherService);
+      } catch (_) {
+        scanOnly = true;
+        try {
+          await UniversalBlePeripheral.stopAdvertising();
+        } catch (_) {}
+        try {
+          await UniversalBlePeripheral.clearServices();
+        } catch (_) {}
+        UniversalBlePeripheral.setWriteRequestHandlers(null);
+      }
       _scanSubscription = UniversalBle.scanStream.listen((device) {
         for (final uuid in device.services) {
           if (RollBeacon.tokenFromUuid(uuid) != null) {
@@ -76,7 +87,11 @@ class WindowsAttendanceBle {
       });
       await UniversalBle.startScan();
       _running = true;
-      onStatus('Windows Bluetooth scanning and check-in service started.');
+      onStatus(
+        scanOnly
+            ? 'Windows Bluetooth scanning started. Students are confirmed when their beacons are detected.'
+            : 'Windows Bluetooth scanning and check-in service started.',
+      );
     } catch (_) {
       await stop();
       rethrow;
@@ -85,6 +100,7 @@ class WindowsAttendanceBle {
 
   Future<void> stop() async {
     _running = false;
+    scanOnly = false;
     final subscription = _scanSubscription;
     _scanSubscription = null;
     if (subscription != null) await subscription.cancel();

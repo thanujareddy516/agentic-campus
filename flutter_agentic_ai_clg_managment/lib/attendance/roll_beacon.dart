@@ -20,18 +20,36 @@ class RollBeacon {
   }
 
   static Uint8List checkInToken(String token) {
+    return _encodedToken(token, 0x21);
+  }
+
+  /// A BLE GATT write itself proves local radio contact when Windows cannot
+  /// advertise a student beacon. The server still validates the random token.
+  static Uint8List directCheckInToken(String token) {
+    return _encodedToken(token, 0x22);
+  }
+
+  static Uint8List _encodedToken(String token, int type) {
     if (!RegExp(r'^[0-9a-fA-F]{24}$').hasMatch(token)) {
       throw ArgumentError('Invalid attendance token');
     }
     return Uint8List.fromList([
-      0x21,
+      type,
       for (var i = 0; i < token.length; i += 2)
         int.parse(token.substring(i, i + 2), radix: 16),
     ]);
   }
 
   static String? tokenFromCheckIn(List<int> payload) {
-    if (payload.length != 13 || payload.first != 0x21) return null;
+    return _tokenFromPayload(payload, 0x21);
+  }
+
+  static String? tokenFromDirectCheckIn(List<int> payload) {
+    return _tokenFromPayload(payload, 0x22);
+  }
+
+  static String? _tokenFromPayload(List<int> payload, int type) {
+    if (payload.length != 13 || payload.first != type) return null;
     return payload
         .skip(1)
         .map((b) => b.toRadixString(16).padLeft(2, '0'))

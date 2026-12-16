@@ -352,6 +352,7 @@ class _AuthGateState extends State<AuthGate> {
     return SignInScreen(
       url: _supabaseUrl,
       publicKey: _supabasePublishableKey,
+      backendUrl: const bool.fromEnvironment('ENABLE_RECOVERY_LOOKUP') ? _backendUrl : null,
       authReady: _authReady,
     );
   }
@@ -589,6 +590,23 @@ class _UniSphereHomeState extends State<UniSphereHome>
     } else {
       await Future<void>.delayed(_pageTransitionDuration);
     }
+  }
+
+  void _openDestination(String destination) {
+    if (destination == 'Reset password') {
+      final email = widget.service.client?.auth.currentUser?.email;
+      if (email == null || email.isEmpty) return;
+      Navigator.of(context).push<String>(
+        MaterialPageRoute(builder: (_) => ResetPasswordScreen(
+          url: _supabaseUrl,
+          publicKey: _supabasePublishableKey,
+          email: email,
+          signedIn: true,
+        )),
+      );
+      return;
+    }
+    if (_canNavigateTo(destination)) _navigateTo(destination);
   }
 
   void _navigateTo(String page, {String? prompt}) {
@@ -999,9 +1017,7 @@ class _UniSphereHomeState extends State<UniSphereHome>
         service: widget.service,
         assistantComposerTourKey: _assistantComposerTourKey,
         initialPrompt: page == _page ? _pendingAiPrompt : null,
-        onNavigate: (destination) {
-          if (_canNavigateTo(destination)) _navigateTo(destination);
-        },
+        onNavigate: _openDestination,
       );
     } else {
       screen = FeatureScreen(
@@ -1009,9 +1025,7 @@ class _UniSphereHomeState extends State<UniSphereHome>
         profile: widget.profile,
         service: widget.service,
         attendanceActionTourKey: _attendanceActionTourKey,
-        onNavigate: (destination) {
-          if (_canNavigateTo(destination)) _navigateTo(destination);
-        },
+        onNavigate: _openDestination,
       );
     }
 

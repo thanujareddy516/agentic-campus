@@ -1,3 +1,8 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
+
+import 'package:http/http.dart' as http;
 // ignore: deprecated_member_use
 import 'package:material_ui/material_ui.dart';
 
@@ -11,10 +16,12 @@ class SignInScreen extends StatefulWidget {
     super.key,
     required this.url,
     required this.publicKey,
+    this.backendUrl,
     this.authReady = true,
   });
   final String url;
   final String publicKey;
+  final String? backendUrl;
   final bool authReady;
 
   @override
@@ -44,8 +51,12 @@ class _SignInScreenState extends State<SignInScreen> {
     if (!widget.authReady || _loading) return;
     final email = await Navigator.of(context).push<String>(
       MaterialPageRoute(
-        builder: (_) =>
-            _ResetPasswordScreen(login: widget, email: _email.text.trim()),
+        builder: (_) => ResetPasswordScreen(
+          backendUrl: widget.backendUrl,
+          url: widget.url,
+          publicKey: widget.publicKey,
+          email: _email.text.trim(),
+        ),
       ),
     );
     if (!mounted || email == null) return;
@@ -53,7 +64,7 @@ class _SignInScreenState extends State<SignInScreen> {
       _email.text = email;
       _password.clear();
       _error = null;
-      _info = 'Password updated. Sign in with your new password.';
+      _info = 'Check your inbox for the reset link.';
     });
   }
 
@@ -211,9 +222,8 @@ class _SignInScreenState extends State<SignInScreen> {
                       Text(
                         'Preparing secure sign in…',
                         textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: colors.onSurfaceVariant),
                       ),
                     ],
                     const SizedBox(height: 26),
@@ -375,47 +385,53 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 }
 
-class _ResetPasswordScreen extends StatefulWidget {
-  const _ResetPasswordScreen({required this.login, required this.email});
-  final SignInScreen login;
+class ResetPasswordScreen extends StatefulWidget {
+  const ResetPasswordScreen({
+    super.key,
+    required this.url,
+    required this.publicKey,
+    required this.email,
+    this.httpClient,
+    this.backendUrl,
+    this.signedIn = false,
+  });
+  final String url;
+  final String publicKey;
+  final http.Client? httpClient;
+  final String? backendUrl;
+  final bool signedIn;
   final String email;
 
   @override
-  State<_ResetPasswordScreen> createState() => _ResetPasswordScreenState();
+  State<ResetPasswordScreen> createState() => _ResetPasswordScreenState();
 }
 
-class _ResetPasswordScreenState extends State<_ResetPasswordScreen> {
-  // Verifying a code creates a session. Keep it separate from the app's AuthGate.
-  late final _client = SupabaseClient(
-    widget.login.url,
-    widget.login.publicKey,
+class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
+  // Allow the email link to open in a different browser.
+  SupabaseClient? _client;
+  SupabaseClient get _recovery => _client ??= SupabaseClient(
+    widget.url,
+    widget.publicKey,
+    httpClient: widget.httpClient,
     authOptions: const AuthClientOptions(
       authFlowType: AuthFlowType.implicit,
       autoRefreshToken: false,
     ),
   );
   late final _email = TextEditingController(text: widget.email);
-  final _code = TextEditingController();
-  final _password = TextEditingController();
-  final _confirm = TextEditingController();
   bool _sent = false;
+  bool _verified = false;
   bool _busy = false;
   String? _error;
 
   Future<void> _submit() async {
     if (_busy) return;
-    final email = _email.text.trim();
+    final email = _email.text.trim().toLowerCase();
     String? problem;
     if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
       problem = 'Enter a valid email.';
-    } else if (_sent) {
-      if (_client.auth.currentSession == null && _code.text.trim().isEmpty) {
-        problem = 'Enter the code from your email.';
-      } else if (_password.text.length < 8) {
-        problem = 'Password must be at least 8 characters.';
-      } else if (_password.text != _confirm.text) {
-        problem = 'The passwords do not match.';
-      }
+    } else if (!email.endsWith(_SignInScreenState._collegeDomain)) {
+      problem = _SignInScreenState._collegeOnly;
     }
     if (problem != null) {
       setState(() => _error = problem);
@@ -426,27 +442,49 @@ class _ResetPasswordScreenState extends State<_ResetPasswordScreen> {
       _error = null;
     });
     try {
-      final auth = _client.auth;
-      if (!_sent) {
-        await auth.resetPasswordForEmail(email);
-        if (mounted) setState(() => _sent = true);
-        return;
+      var verified = widget.signedIn;
+      var direct = widget.signedIn || widget.backendUrl == null;
+      if (!direct) {
+        final response = await (widget.httpClient?.post ?? http.post)(
+          Uri.parse('${widget.backendUrl}/password-reset'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({'email': email}),
+        ).timeout(const Duration(seconds: 45));
+        if (!mounted) return;
+        if (response.statusCode == 404) {
+          direct = true;
+        } else {
+          final result = jsonDecode(response.body) as Map<String, dynamic>;
+          if (response.statusCode != 200 || result['registered'] is! bool) {
+            setState(
+              () => _error =
+                  result['error']?.toString() ??
+                  'Could not verify this email. Please try again.',
+            );
+            return;
+          }
+          if (result['registered'] == false) {
+            setState(
+              () => _error = 'This email is not registered. Check the address or create an account.',
+            );
+            return;
+          }
+          verified = true;
+        }
       }
-      final password = _password.text;
-      if (auth.currentSession == null) {
-        await auth.verifyOTP(
-          email: email,
-          token: _code.text.trim(),
-          type: OtpType.recovery,
+      if (direct) {
+        await _recovery.auth.resetPasswordForEmail(
+          email,
+          redirectTo: kDebugMode && kIsWeb
+              ? Uri.base.resolve('reset.html').toString()
+              : null,
         );
       }
-      await auth.updateUser(UserAttributes(password: password));
-      try {
-        await auth.signOut(scope: SignOutScope.local);
-      } catch (_) {
-        // The password changed successfully. This client has no persistent storage.
-      }
-      if (mounted) Navigator.pop(context, email);
+      if (mounted)
+        setState(() {
+          _verified = verified;
+          _sent = true;
+        });
     } on AuthException catch (error) {
       if (mounted) setState(() => _error = error.message);
     } catch (_) {
@@ -460,7 +498,6 @@ class _ResetPasswordScreenState extends State<_ResetPasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final verified = _sent && _client.auth.currentSession != null;
     return PopScope(
       canPop: !_busy,
       child: Scaffold(
@@ -480,16 +517,17 @@ class _ResetPasswordScreenState extends State<_ResetPasswordScreen> {
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    !_sent
-                        ? 'Enter your university email to request a reset code.'
-                        : verified
-                        ? 'Email verified. Choose a new password.'
-                        : 'If an account exists for ${_email.text.trim()}, check your inbox for a reset code.',
+                    _sent
+                        ? !_verified
+                              ? 'Reset requested. Check ${_email.text.trim()} for the link.'
+                              : '${_email.text.trim()} is registered. Check your inbox for the password reset link.'
+                        : 'Enter your university email to receive a password reset link.',
                   ),
                   const SizedBox(height: 16),
                   if (!_sent)
                     TextField(
                       controller: _email,
+                      readOnly: widget.signedIn,
                       enabled: !_busy,
                       keyboardType: TextInputType.emailAddress,
                       decoration: const InputDecoration(
@@ -497,38 +535,7 @@ class _ResetPasswordScreenState extends State<_ResetPasswordScreen> {
                         border: OutlineInputBorder(),
                       ),
                       onSubmitted: (_) => _submit(),
-                    )
-                  else ...[
-                    if (!verified)
-                      TextField(
-                        controller: _code,
-                        enabled: !_busy,
-                        keyboardType: TextInputType.number,
-                        autofillHints: const [AutofillHints.oneTimeCode],
-                        decoration: const InputDecoration(
-                          labelText: 'Reset code',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                    for (final field in [_password, _confirm]) ...[
-                      const SizedBox(height: 14),
-                      TextField(
-                        controller: field,
-                        enabled: !_busy,
-                        obscureText: true,
-                        autofillHints: const [AutofillHints.newPassword],
-                        decoration: InputDecoration(
-                          labelText: field == _password
-                              ? 'New password'
-                              : 'Confirm password',
-                          helperText: field == _password
-                              ? 'At least 8 characters'
-                              : null,
-                          border: const OutlineInputBorder(),
-                        ),
-                      ),
-                    ],
-                  ],
+                    ),
                   if (_error != null)
                     Text(_error!, style: const TextStyle(color: Colors.red)),
                   const SizedBox(height: 20),
@@ -538,20 +545,16 @@ class _ResetPasswordScreenState extends State<_ResetPasswordScreen> {
                       _busy
                           ? 'Please wait…'
                           : _sent
-                          ? 'Update password'
-                          : 'Send reset code',
+                          ? 'Resend reset link'
+                          : 'Send reset link',
                     ),
                   ),
-                  if (_sent && !verified)
+                  if (_sent)
                     TextButton(
                       onPressed: _busy
                           ? null
-                          : () => setState(() {
-                              _sent = false;
-                              _code.clear();
-                              _error = null;
-                            }),
-                      child: const Text('Request another code'),
+                          : () => Navigator.pop(context, _email.text.trim()),
+                      child: Text(widget.signedIn ? 'Done' : 'Back to sign in'),
                     ),
                 ],
               ),
@@ -564,11 +567,8 @@ class _ResetPasswordScreenState extends State<_ResetPasswordScreen> {
 
   @override
   void dispose() {
-    _client.dispose();
+    _client?.dispose();
     _email.dispose();
-    _code.dispose();
-    _password.dispose();
-    _confirm.dispose();
     super.dispose();
   }
 }

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Reset password · Univerze</title>
+<style>
+body{margin:0;background:#f4f6ff;color:#172044;font:16px system-ui;display:grid;place-items:center;min-height:100vh}
+main{width:min(360px,75vw);padding:32px;background:white;border-radius:22px;box-shadow:0 12px 50px #23317815}
+b,a{color:#4938cd}input,button{display:block;box-sizing:border-box;width:100%;padding:12px;margin:8px 0 20px;border:1px solid #adb5ce;border-radius:10px;font:inherit}
+button{background:#4938cd;color:white;cursor:pointer}button:disabled{opacity:.6}
+</style>
+<main>
+<b>Univerze</b>
+<h1>Reset password</h1>
+<form hidden>
+<label>New password (at least 8 characters)<input type="password" required minlength="8" autocomplete="new-password"></label>
+<label>Confirm password<input type="password" required autocomplete="new-password"></label>
+<button>Update password</button>
+</form>
+<p role="status">Open the latest reset link in your email or request a new one.</p>
+<a href="./" id="exit">Back to sign in</a>
+</main>
+<script>
+const params = new URLSearchParams(location.hash.slice(1));
+history.replaceState(null, '', location.pathname);
+const token = params.get('access_token');
+const form = document.querySelector('form');
+const message = document.querySelector('p');
+const exit = document.querySelector('#exit');
+exit.onclick = event => {
+  event.preventDefault();
+  if (button.disabled) return;
+  form.reset();
+  location.replace('./');
+};
+const [password, confirmation, button] = form.elements;
+if (token && params.get('type') === 'recovery') {
+  form.hidden = false;
+  message.textContent = 'Skip to keep your current password.';
+  exit.textContent = 'Skip';
+} else if (params.has('error')) {
+  message.textContent = 'This link is invalid or expired. Please request a new reset link.';
+}
+form.onsubmit = async event => {
+  event.preventDefault();
+  if (button.disabled || form.hidden) return;
+  if (password.value !== confirmation.value) {
+    message.textContent = 'The passwords do not match.';
+    return;
+  }
+  button.disabled = true;
+  exit.hidden = true;
+  message.textContent = 'Updating password…';
+  try {
+    const response = await fetch('https://hiiflkjmwcssewanewuq.supabase.co/auth/v1/user', {
+      method: 'PUT',
+      headers: {apikey: 'sb_publishable_fCOXq1cD4WSOKHnDDjU0Uw_Vigk4ZqR', Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'},
+      body: JSON.stringify({password: password.value})
+    });
+    if (response.ok) {
+      form.reset();
+      form.hidden = true;
+      exit.textContent = 'Back to sign in';
+      message.textContent = 'Password updated. Sign in with your new password.';
+    } else {
+      const error = await response.json();
+      message.textContent = error.msg || error.message || 'Request a new reset link and try again.';
+    }
+  } catch {
+    message.textContent = 'Check your connection and try again.';
+  } finally {
+    button.disabled = false;
+    exit.hidden = false;
+  }
+};
+</script>
+</html>

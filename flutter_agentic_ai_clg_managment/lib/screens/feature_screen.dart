@@ -758,6 +758,15 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   Future<void> _send() async {
     final text = _message.text.trim();
     if (text.isEmpty || _sending) return;
+    if (!widget.service.demoMode && widget.onNavigate != null &&
+        RegExp(
+          r'^(?:(?:please|i want to|i need to|can you|help me|how (?:can|do) i|i)\s+)*(?:reset|change|update|forgot)\s+(?:my (?:own )?)?password(?: please)?[.!?]*$',
+          caseSensitive: false,
+        ).hasMatch(text)) {
+      _message.clear();
+      widget.onNavigate!('Reset password');
+      return;
+    }
     setState(() {
       _sending = true;
       _error = null;
@@ -2273,6 +2282,12 @@ class _DataScreenState extends State<_DataScreen> {
                         ? widget.profile['roll_number']
                         : widget.profile['employee_id'],
                   ),
+                  if (!widget.service.demoMode)
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.lock_reset),
+                      label: const Text('Reset password'),
+                      onPressed: () => widget.onNavigate?.call('Reset password'),
+                    ),
                 ],
               ),
             ),

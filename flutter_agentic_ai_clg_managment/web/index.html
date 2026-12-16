@@ -53,6 +53,16 @@
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
-  <script src="flutter_bootstrap.js" async></script>
+  <script>
+    // Handle recovery before Supabase can restore the link as a login.
+    const callback = new URLSearchParams(location.hash.slice(1));
+    if (callback.get('type') === 'recovery' || callback.get('error_code') === 'otp_expired') {
+      location.replace(new URL('reset.html', document.baseURI).href + location.hash);
+    } else {
+      const bootstrap = document.createElement('script');
+      bootstrap.src = 'flutter_bootstrap.js';
+      document.body.appendChild(bootstrap);
+    }
+  </script>
 </body>
 </html>

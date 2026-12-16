@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -32,6 +34,8 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
   bool _sending = false;
   bool _requestDelivered = false;
   bool _preparingBluetooth = false;
+  Timer? _beaconRefresh;
+  String? _token;
   String _status = '';
   late Future<List<Map<String, dynamic>>> _records;
 
@@ -62,20 +66,13 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
 
   @override
   void dispose() {
+    _beaconRefresh?.cancel();
     _channel.invokeMethod<void>('stop').catchError((_) {});
     _channel.setMethodCallHandler(null);
     super.dispose();
   }
 
   Future<void> _start() async {
-    final roll = _roll;
-    if (roll == null) {
-      setState(
-        () => _status = 'No valid roll number is assigned to your profile.',
-      );
-      return;
-    }
-
     if (_preparingBluetooth) return;
     setState(() => _preparingBluetooth = true);
     final ready = await ensureAttendanceBluetooth(context);
@@ -87,30 +84,72 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
     }
 
     try {
-      await _channel.invokeMethod('startPeripheral', {
-        'tokenUuid': RollBeacon.encode(roll),
-        'fixedSvc': false,
-        'readValue': Uint8List.fromList(roll.codeUnits),
+      await _refreshBeacon();
+      if (!_broadcasting) return;
+      _beaconRefresh?.cancel();
+      _beaconRefresh = Timer.periodic(const Duration(minutes: 4), (_) {
+        if (!_sending) _refreshBeacon();
       });
-      if (mounted) {
-        setState(() {
-          _broadcasting = true;
-          _requestDelivered = false;
-          _status = 'Broadcasting $roll. Keep this screen open.';
-        });
-      }
     } on PlatformException catch (e) {
       if (mounted) setState(() => _status = e.message ?? 'Bluetooth failed.');
     } on MissingPluginException {
       if (mounted) {
         setState(() => _status = 'Bluetooth setup is not added yet.');
       }
+    } catch (error) {
+      if (mounted) {
+        setState(() => _status = 'Could not start attendance: $error');
+      }
+    }
+  }
+
+  Future<void> _refreshBeacon() async {
+    try {
+      final beacon = await widget.service.issueAttendanceBeacon();
+      if (!mounted) return;
+      if (beacon == null) {
+        _beaconRefresh?.cancel();
+        await _channel.invokeMethod<void>('stop');
+        if (mounted) {
+          setState(() {
+            _broadcasting = false;
+            _token = null;
+            _status = 'No open attendance session for your courses. Ask the teacher to start one.';
+          });
+        }
+        return;
+      }
+      final token = beacon['token'].toString();
+      await _channel.invokeMethod('startPeripheral', {
+        'tokenUuid': RollBeacon.uuidForToken(token),
+        'fixedSvc': false,
+        'readValue': Uint8List(0),
+      });
+      if (mounted) {
+        setState(() {
+          _token = token;
+          _broadcasting = true;
+          _requestDelivered = false;
+          _status =
+              'Broadcasting for ${beacon['course_name']}. Keep this screen open.';
+        });
+      }
+    } catch (error) {
+      _beaconRefresh?.cancel();
+      await _channel.invokeMethod<void>('stop').catchError((_) {});
+      if (mounted) {
+        setState(() {
+          _broadcasting = false;
+          _token = null;
+          _status = 'Could not refresh attendance signal: $error';
+        });
+      }
     }
   }
 
   Future<void> _checkIn() async {
-    final roll = _roll;
-    if (roll == null || _preparingBluetooth) return;
+    final token = _token;
+    if (token == null || _preparingBluetooth) return;
 
     setState(() => _preparingBluetooth = true);
     final ready = await ensureAttendanceBluetooth(context);
@@ -129,7 +168,7 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
 
     try {
       await _channel.invokeMethod('checkInToTeacher', {
-        'payload': RollBeacon.checkIn(roll),
+        'payload': RollBeacon.checkInToken(token),
       });
     } on PlatformException catch (e) {
       if (mounted) {
@@ -149,10 +188,12 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
   }
 
   Future<void> _stop() async {
+    _beaconRefresh?.cancel();
     await _channel.invokeMethod('stop');
     if (mounted) {
       setState(() {
         _broadcasting = false;
+        _token = null;
         _sending = false;
         _requestDelivered = false;
         _status = 'Broadcast stopped.';
@@ -264,9 +305,7 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
                           child: MetalFx(
                             child: FilledButton.icon(
                               key: widget.actionTourKey,
-                              onPressed: roll == null || _preparingBluetooth
-                                  ? null
-                                  : _start,
+                              onPressed: _preparingBluetooth ? null : _start,
                               icon: const Icon(
                                 Icons.bluetooth_searching_rounded,
                               ),

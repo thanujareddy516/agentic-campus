@@ -32,6 +32,8 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
   final Set<String> _seen = {};
   final Set<String> _confirmed = {};
   final Set<String> _saving = {};
+  final Map<String, DateTime> _seenTokens = {};
+  final Map<String, DateTime> _pendingTokens = {};
 
   String? _courseId;
   String? _sessionId;
@@ -56,31 +58,49 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
         setState(() => _status = call.arguments.toString());
       } else if (call.method == 'rollSeen') {
         final data = Map<String, dynamic>.from(call.arguments as Map);
-        final roll = RollBeacon.decode(data['uuid'].toString());
-        if (_scanning && roll != null) setState(() => _seen.add(roll));
+        final token = RollBeacon.tokenFromUuid(data['uuid'].toString());
+        if (_scanning && token != null) {
+          final now = DateTime.now();
+          _forgetOldTokens(now);
+          _seenTokens[token] = now;
+          final pending = _pendingTokens.remove(token);
+          if (pending != null && now.difference(pending).inSeconds < 15) {
+            await _saveCheckIn(token);
+          }
+        }
       } else if (call.method == 'checkIn') {
         final data = Map<String, dynamic>.from(call.arguments as Map);
-        final roll = RollBeacon.decodeCheckIn(data['payload'] as List<int>);
-        if (roll != null && _scanning) {
-          setState(() => _seen.add(roll));
-          await _saveCheckIn(roll);
+        final token = RollBeacon.tokenFromCheckIn(data['payload'] as List<int>);
+        if (token != null && _scanning) {
+          final now = DateTime.now();
+          _forgetOldTokens(now);
+          final seen = _seenTokens[token];
+          if (seen != null && now.difference(seen).inSeconds < 15) {
+            await _saveCheckIn(token);
+          } else {
+            _pendingTokens[token] = now;
+          }
         }
       }
     });
   }
 
-  Future<void> _saveCheckIn(String roll) async {
+  void _forgetOldTokens(DateTime now) {
+    _seenTokens.removeWhere((_, seen) => now.difference(seen).inSeconds >= 15);
+    _pendingTokens.removeWhere(
+      (_, seen) => now.difference(seen).inSeconds >= 15,
+    );
+  }
+
+  Future<void> _saveCheckIn(String token) async {
     final sessionId = _sessionId;
-    if (sessionId == null ||
-        !_scanning ||
-        _confirmed.contains(roll) ||
-        !_saving.add(roll)) {
+    if (sessionId == null || !_scanning || !_saving.add(token)) {
       return;
     }
     try {
-      await widget.service.recordAttendanceCheckIn(
+      final roll = await widget.service.recordAttendanceCheckIn(
         sessionId: sessionId,
-        rollNumber: roll,
+        token: token,
       );
       if (mounted && _sessionId == sessionId) {
         setState(() {
@@ -91,10 +111,12 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
       }
     } catch (error) {
       if (mounted && _sessionId == sessionId) {
-        setState(() => _status = 'Could not save attendance for $roll: $error');
+        setState(() => _status = 'Could not verify Bluetooth check-in: $error');
       }
     } finally {
-      _saving.remove(roll);
+      _saving.remove(token);
+      _seenTokens.remove(token);
+      _pendingTokens.remove(token);
     }
   }
 
@@ -127,6 +149,8 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
           _seen.clear();
           _confirmed.clear();
           _saving.clear();
+          _seenTokens.clear();
+          _pendingTokens.clear();
           _scanning = true;
           _status = 'Scanning for students. Keep this screen open.';
         });
@@ -318,9 +342,11 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
                               : _scanning
                               ? 'Scanning for student beacons'
                               : 'Ready to scan for student beacons',
-                          key: ValueKey(
-                            (kIsWeb, _scanning, _confirmed.isNotEmpty),
-                          ),
+                          key: ValueKey((
+                            kIsWeb,
+                            _scanning,
+                            _confirmed.isNotEmpty,
+                          )),
                           style: Theme.of(context).textTheme.titleMedium
                               ?.copyWith(fontWeight: FontWeight.w700),
                         ),

@@ -181,7 +181,10 @@ class UniSphereService {
 
   Future<List<Map<String, dynamic>>> loadCourseDepartments() async {
     if (demoMode) return [];
-    return await client!.from('departments').select('id,code,name').order('name');
+    return await client!
+        .from('departments')
+        .select('id,code,name')
+        .order('name');
   }
 
   Future<void> createCourse({
@@ -202,7 +205,11 @@ class UniSphereService {
   }
 
   Future<void> deleteCourse(String id) async {
-    final removed = await client!.from('courses').delete().eq('id', id).select('id');
+    final removed = await client!
+        .from('courses')
+        .delete()
+        .eq('id', id)
+        .select('id');
     if (removed.isEmpty) {
       throw StateError('Course no longer exists or deletion is not allowed.');
     }
@@ -246,7 +253,11 @@ class UniSphereService {
     if (ids.isEmpty) return [];
     final courses = await client!
         .from('courses')
-        .select(role == 'teacher' ? 'id,code,name,credits,semester,created_by' : 'id,code,name,credits,semester')
+        .select(
+          role == 'teacher'
+              ? 'id,code,name,credits,semester,created_by'
+              : 'id,code,name,credits,semester',
+        )
         .inFilter('id', ids)
         .order('code', ascending: true);
     return courses.map((row) => Map<String, dynamic>.from(row)).toList();
@@ -599,27 +610,21 @@ class UniSphereService {
     await update(absentStudentIds, 'absent');
   }
 
-  Future<void> recordAttendanceCheckIn({
+  Future<Map<String, dynamic>?> issueAttendanceBeacon() async {
+    final result = await client!.rpc('issue_attendance_beacon');
+    if (result is! List || result.isEmpty) return null;
+    return Map<String, dynamic>.from(result.first as Map);
+  }
+
+  Future<String> recordAttendanceCheckIn({
     required String sessionId,
-    required String rollNumber,
+    required String token,
   }) async {
-    final profile = await client!
-        .from('profiles')
-        .select('id')
-        .ilike('roll_number', rollNumber)
-        .single();
-    final updated = await client!
-        .from('attendance_records')
-        .update({
-          'status': 'present',
-          'checked_in_at': DateTime.now().toUtc().toIso8601String(),
-        })
-        .eq('session_id', sessionId)
-        .eq('student_id', profile['id'])
-        .select('id');
-    if (updated.isEmpty) {
-      throw Exception('This student is not enrolled in the selected course.');
-    }
+    final roll = await client!.rpc(
+      'confirm_attendance_beacon',
+      params: {'p_session_id': sessionId, 'p_token': token},
+    );
+    return roll.toString();
   }
 
   Future<void> closeAttendanceSession(String sessionId) async {
@@ -687,7 +692,8 @@ class UniSphereService {
           ? Map<String, dynamic>.from(row['profiles'] as Map)
           : <String, dynamic>{};
       totals[studentId] = (
-        attended: (previous?.attended ?? 0) + (row['status'] == 'present' ? 1 : 0),
+        attended:
+            (previous?.attended ?? 0) + (row['status'] == 'present' ? 1 : 0),
         recorded: (previous?.recorded ?? 0) + 1,
         profile: profile.isNotEmpty ? profile : (previous?.profile ?? profile),
       );
@@ -703,8 +709,11 @@ class UniSphereService {
             'attendance_percent':
                 (entry.value.attended / entry.value.recorded * 100).round(),
           },
-    ]..sort((a, b) =>
-        (a['attendance_percent'] as int).compareTo(b['attendance_percent'] as int));
+    ]..sort(
+      (a, b) => (a['attendance_percent'] as int).compareTo(
+        b['attendance_percent'] as int,
+      ),
+    );
   }
 
   Future<void> updateAttendanceStatus({

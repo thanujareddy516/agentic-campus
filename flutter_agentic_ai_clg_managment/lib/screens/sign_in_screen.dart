@@ -6,13 +6,16 @@ import '../widgets/metal_fx.dart';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-const navy = Color(0xFF14233D);
-const blue = Color(0xFF2856A6);
-
 class SignInScreen extends StatefulWidget {
-  const SignInScreen({super.key, required this.url, required this.publicKey});
+  const SignInScreen({
+    super.key,
+    required this.url,
+    required this.publicKey,
+    this.authReady = true,
+  });
   final String url;
   final String publicKey;
+  final bool authReady;
 
   @override
   State<SignInScreen> createState() => _SignInScreenState();
@@ -28,13 +31,17 @@ class _SignInScreenState extends State<SignInScreen> {
   String? _error;
   String? _info;
 
-  void _switchMode() => setState(() {
-    _signUp = !_signUp;
-    _error = null;
-    _info = null;
-  });
+  void _switchMode() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _signUp = !_signUp;
+      _error = null;
+      _info = null;
+    });
+  }
 
   Future<void> _forgotPassword() async {
+    if (!widget.authReady || _loading) return;
     final email = await Navigator.of(context).push<String>(
       MaterialPageRoute(
         builder: (_) =>
@@ -50,10 +57,18 @@ class _SignInScreenState extends State<SignInScreen> {
     });
   }
 
-  void _submit() => _signUp ? _createAccount() : _signIn();
+  void _submit() {
+    if (!widget.authReady || _loading) return;
+    if (_signUp) {
+      _createAccount();
+    } else {
+      _signIn();
+    }
+  }
 
   // New accounts start inactive: the Dean approves them in Manage Accounts.
   Future<void> _createAccount() async {
+    if (!widget.authReady || _loading) return;
     final name = _name.text.trim();
     final email = _email.text.trim();
     String? problem;
@@ -108,6 +123,7 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   Future<void> _signIn() async {
+    if (!widget.authReady || _loading) return;
     setState(() {
       _loading = true;
       _error = null;
@@ -128,6 +144,10 @@ class _SignInScreenState extends State<SignInScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final modeDuration = MediaQuery.of(context).disableAnimations
+        ? Duration.zero
+        : const Duration(milliseconds: 160);
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Center(
@@ -171,10 +191,22 @@ class _SignInScreenState extends State<SignInScreen> {
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
+                    if (!widget.authReady) ...[
+                      const SizedBox(height: 16),
+                      const LinearProgressIndicator(minHeight: 2),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Preparing secure sign in…',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 26),
                     AnimatedSize(
-                      duration: const Duration(milliseconds: 260),
-                      curve: Curves.easeInOutCubic,
+                      duration: modeDuration,
+                      curve: Curves.easeOutCubic,
                       alignment: Alignment.topCenter,
                       child: _signUp
                           ? Column(
@@ -224,8 +256,8 @@ class _SignInScreenState extends State<SignInScreen> {
                       ),
                     ),
                     AnimatedSize(
-                      duration: const Duration(milliseconds: 260),
-                      curve: Curves.easeInOutCubic,
+                      duration: modeDuration,
+                      curve: Curves.easeOutCubic,
                       alignment: Alignment.topCenter,
                       child: _signUp
                           ? Column(
@@ -249,7 +281,9 @@ class _SignInScreenState extends State<SignInScreen> {
                       Align(
                         alignment: Alignment.centerRight,
                         child: TextButton(
-                          onPressed: _loading ? null : _forgotPassword,
+                          onPressed: _loading || !widget.authReady
+                              ? null
+                              : _forgotPassword,
                           child: const Text('Forgot password?'),
                         ),
                       ),
@@ -257,7 +291,7 @@ class _SignInScreenState extends State<SignInScreen> {
                       const SizedBox(height: 14),
                       Text(
                         _info!,
-                        style: const TextStyle(color: Colors.green),
+                        style: TextStyle(color: colors.secondary),
                         textAlign: TextAlign.center,
                       ),
                     ],
@@ -265,15 +299,17 @@ class _SignInScreenState extends State<SignInScreen> {
                       const SizedBox(height: 14),
                       Text(
                         _error!,
-                        style: const TextStyle(color: Colors.red),
+                        style: TextStyle(color: colors.error),
                         textAlign: TextAlign.center,
                       ),
                     ],
                     const SizedBox(height: 20),
                     MetalFx(
                       child: FilledButton.icon(
-                        onPressed: _loading ? null : _submit,
-                        icon: _loading
+                        onPressed: _loading || !widget.authReady
+                            ? null
+                            : _submit,
+                        icon: _loading || !widget.authReady
                             ? const SizedBox(
                                 width: 18,
                                 height: 18,
@@ -285,12 +321,13 @@ class _SignInScreenState extends State<SignInScreen> {
                                 _signUp ? Icons.person_add_alt : Icons.login,
                               ),
                         label: Text(
-                          _loading
+                          !widget.authReady
+                              ? 'Preparing sign in…'
+                              : _loading
                               ? 'Please wait…'
                               : (_signUp ? 'Create account' : 'Sign in'),
                         ),
                         style: FilledButton.styleFrom(
-                          backgroundColor: blue,
                           padding: const EdgeInsets.symmetric(vertical: 15),
                         ),
                       ),
@@ -422,7 +459,11 @@ class _ResetPasswordScreenState extends State<_ResetPasswordScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Icon(Icons.lock_reset, size: 52, color: blue),
+                  Icon(
+                    Icons.lock_reset,
+                    size: 52,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
                   const SizedBox(height: 16),
                   Text(
                     !_sent

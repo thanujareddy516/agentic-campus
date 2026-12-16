@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:file_picker/file_picker.dart';
 // ignore: deprecated_member_use
 import 'package:material_ui/material_ui.dart';
@@ -136,17 +134,26 @@ class _RoleDataScreenState extends State<_RoleDataScreen> {
 
   Future<List<Map<String, dynamic>>> _load() async {
     if (widget.page == 'My Students') return widget.service.loadMyStudents();
-    final courses = await widget.service.loadMyCourses(widget.role);
-    if (widget.role != 'student' || courses.isEmpty) return courses;
-    try {
-      final totals = await widget.service.loadCourseAttendance();
+    final coursesFuture = widget.service.loadMyCourses(widget.role);
+    if (widget.role != 'student') return coursesFuture;
+    final attendanceFuture = () async {
+      try {
+        return await widget.service.loadCourseAttendance();
+      } catch (_) {
+        return null;
+      }
+    }();
+    final courses = await coursesFuture;
+    if (courses.isEmpty) return courses;
+    final totals = await attendanceFuture;
+    if (totals != null) {
       for (final course in courses) {
         final count = totals[course['id']];
         course['attendance'] = count == null || count.total == 0
             ? 'Attendance · No completed classes'
             : 'Attendance ${(100 * count.attended / count.total).round()}% · ${count.attended} of ${count.total} classes';
       }
-    } catch (_) {
+    } else {
       // Keep course details available during an attendance service outage.
       for (final course in courses) {
         course['attendance'] = 'Attendance unavailable';
@@ -1185,8 +1192,6 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                   ),
                   const SizedBox(width: 8),
                   MetalFx(
-                    variant: MetalVariant.circle,
-                    innerShadow: true,
                     child: IconButton.filled(
                       tooltip: 'Send message',
                       onPressed: _sending ? null : _send,
@@ -1593,166 +1598,44 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   }
 }
 
-class _AssistantOrb extends StatefulWidget {
+class _AssistantOrb extends StatelessWidget {
   const _AssistantOrb();
-
-  @override
-  State<_AssistantOrb> createState() => _AssistantOrbState();
-}
-
-class _AssistantOrbState extends State<_AssistantOrb>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _motion = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 8),
-  )..repeat();
-
-  @override
-  void dispose() {
-    _motion.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final reduceMotion = MediaQuery.of(context).disableAnimations;
-    return TickerMode(
-      enabled: !reduceMotion,
-      child: SizedBox(
-        width: 144,
-        height: 144,
-        child: AnimatedBuilder(
-          animation: _motion,
-          builder: (context, _) => Stack(
-            alignment: Alignment.center,
-            children: [
-              CustomPaint(
-                size: const Size.square(144),
-                painter: _AssistantOrbPainter(
-                  phase: reduceMotion ? 0 : _motion.value,
-                  primary: colors.primary,
-                  secondary: colors.secondary,
-                  outline: colors.outlineVariant,
-                ),
-              ),
-              Container(
-                width: 74,
-                height: 74,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: [
-                      colors.primary.withValues(alpha: .22),
-                      colors.primaryContainer,
-                    ],
-                  ),
-                  border: Border.all(
-                    color: colors.primary.withValues(alpha: .2),
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: colors.primary.withValues(alpha: .12),
-                      blurRadius: 24,
-                      spreadRadius: 2,
-                    ),
-                  ],
-                ),
-                child: Icon(
-                  Icons.auto_awesome_rounded,
-                  size: 34,
-                  color: colors.primary,
-                ),
+    return SizedBox(
+      width: 144,
+      height: 144,
+      child: Center(
+        child: Container(
+          width: 92,
+          height: 92,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(28),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [colors.primaryContainer, colors.surface],
+            ),
+            border: Border.all(color: colors.outlineVariant),
+            boxShadow: [
+              BoxShadow(
+                color: colors.primary.withValues(alpha: .12),
+                blurRadius: 26,
+                offset: const Offset(0, 10),
               ),
             ],
+          ),
+          child: Icon(
+            Icons.auto_awesome_rounded,
+            size: 42,
+            color: colors.primary,
           ),
         ),
       ),
     );
   }
-}
-
-class _AssistantOrbPainter extends CustomPainter {
-  const _AssistantOrbPainter({
-    required this.phase,
-    required this.primary,
-    required this.secondary,
-    required this.outline,
-  });
-
-  final double phase;
-  final Color primary;
-  final Color secondary;
-  final Color outline;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = size.center(Offset.zero);
-    final radius = size.shortestSide * .39;
-    final ringPaint = Paint()
-      ..color = outline.withValues(alpha: .8)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2;
-    canvas.drawCircle(center, radius, ringPaint);
-
-    final orbitPaint = Paint()
-      ..color = primary.withValues(alpha: .22)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4;
-    canvas.save();
-    canvas.translate(center.dx, center.dy);
-    canvas.rotate(-.48);
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset.zero,
-        width: radius * 2.25,
-        height: radius * 1.05,
-      ),
-      orbitPaint,
-    );
-    canvas.restore();
-
-    final angle = phase * math.pi * 2;
-    final orbitX = radius * 1.12;
-    final orbitY = radius * .52;
-    const orbitRotation = -.48;
-    final localX = math.cos(angle) * orbitX;
-    final localY = math.sin(angle) * orbitY;
-    final dotCenter = Offset(
-      center.dx +
-          localX * math.cos(orbitRotation) -
-          localY * math.sin(orbitRotation),
-      center.dy +
-          localX * math.sin(orbitRotation) +
-          localY * math.cos(orbitRotation),
-    );
-    canvas.drawCircle(
-      dotCenter,
-      4.2,
-      Paint()
-        ..color = secondary
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
-    );
-    canvas.drawCircle(dotCenter, 3, Paint()..color = secondary);
-
-    final accentAngle = -angle * .62 + 1.8;
-    final accentCenter = Offset(
-      center.dx + math.cos(accentAngle) * radius * .94,
-      center.dy + math.sin(accentAngle) * radius * .94,
-    );
-    canvas.drawCircle(
-      accentCenter,
-      2.2,
-      Paint()..color = primary.withValues(alpha: .72),
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _AssistantOrbPainter oldDelegate) =>
-      oldDelegate.phase != phase ||
-      oldDelegate.primary != primary ||
-      oldDelegate.secondary != secondary ||
-      oldDelegate.outline != outline;
 }
 
 class _TypingDots extends StatefulWidget {

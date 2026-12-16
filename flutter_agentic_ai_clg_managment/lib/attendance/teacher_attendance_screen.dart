@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../services/unisphere_service.dart';
@@ -41,7 +42,12 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
   @override
   void initState() {
     super.initState();
-    _courses = widget.service.loadMyCourses('teacher');
+    _courses = widget.service.loadMyCourses('teacher').then((courses) {
+      if (courses.length == 1) {
+        _courseId = courses.single['id'].toString();
+      }
+      return courses;
+    });
 
     _channel.setMethodCallHandler((call) async {
       if (!mounted) return;
@@ -94,7 +100,7 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
 
   @override
   void dispose() {
-    _channel.invokeMethod('stop');
+    _channel.invokeMethod<void>('stop').catchError((_) {});
     if (_sessionId != null) {
       widget.service.closeAttendanceSession(_sessionId!).catchError((_) {});
     }
@@ -255,7 +261,12 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
           children: [
             DropdownButtonFormField<String>(
               initialValue: _courseId,
-              decoration: const InputDecoration(labelText: 'Course'),
+              decoration: InputDecoration(
+                labelText: 'Course',
+                helperText: _courseId == null
+                    ? 'Select a course to enable attendance actions.'
+                    : null,
+              ),
               items: [
                 for (final course in courses)
                   DropdownMenuItem(
@@ -267,6 +278,20 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
                   ? null
                   : (value) => setState(() => _courseId = value),
             ),
+            if (kIsWeb) ...[
+              const SizedBox(height: 12),
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.info_outline_rounded),
+                  title: const Text(
+                    'Bluetooth scanning requires the mobile app',
+                  ),
+                  subtitle: const Text(
+                    'In Chrome, select a course and use manual attendance below.',
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 16),
             Card(
               child: Padding(
@@ -288,10 +313,14 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
                         child: Text(
                           _confirmed.isNotEmpty
                               ? 'Attendance recorded'
+                              : kIsWeb
+                              ? 'Use manual attendance in this browser'
                               : _scanning
                               ? 'Scanning for student beacons'
                               : 'Ready to scan for student beacons',
-                          key: ValueKey((_scanning, _confirmed.isNotEmpty)),
+                          key: ValueKey(
+                            (kIsWeb, _scanning, _confirmed.isNotEmpty),
+                          ),
                           style: Theme.of(context).textTheme.titleMedium
                               ?.copyWith(fontWeight: FontWeight.w700),
                         ),
@@ -311,7 +340,9 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
               MetalFx(
                 child: FilledButton(
                   key: widget.actionTourKey,
-                  onPressed: _courseId == null || _starting ? null : _start,
+                  onPressed: kIsWeb || _courseId == null || _starting
+                      ? null
+                      : _start,
                   child: const Text('Record attendance'),
                 ),
               ),

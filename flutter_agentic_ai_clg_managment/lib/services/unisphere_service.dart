@@ -171,16 +171,20 @@ class UniSphereService {
           .eq('status', 'active');
       ids = rows.map((row) => row['course_id']).toList();
     } else if (role == 'teacher') {
-      final rows = await client!
+      final scheduledCourses = client!
           .from('timetable_entries')
           .select('course_id')
-          .eq('faculty_id', userId);
-      ids = rows.map((row) => row['course_id']).toList();
+          .eq('faculty_id', userId)
+          .then((rows) => rows);
       // Courses this teacher created (they may not have classes yet).
-      final created = await client!
+      final createdCourses = client!
           .from('courses')
           .select('id')
-          .eq('created_by', userId);
+          .eq('created_by', userId)
+          .then((rows) => rows);
+      final rows = await scheduledCourses;
+      final created = await createdCourses;
+      ids = rows.map((row) => row['course_id']).toList();
       ids.addAll(created.map((row) => row['id']));
     }
     ids = ids.toSet().toList();
@@ -251,17 +255,21 @@ class UniSphereService {
   }
 
   Future<List<Map<String, dynamic>>> loadAdminCourseSections() async {
-    final courseRows = await client!
+    final courseRowsFuture = client!
         .from('courses')
         .select('id,code,name,semester,credits')
-        .order('code');
-    final enrollmentRows = await client!
+        .order('code')
+        .then((rows) => rows);
+    final enrollmentRowsFuture = client!
         .from('student_enrollments')
         .select(
           'id,student_id,course_id,section,'
           'profiles!student_enrollments_student_id_fkey(full_name,roll_number)',
         )
-        .eq('status', 'active');
+        .eq('status', 'active')
+        .then((rows) => rows);
+    final courseRows = await courseRowsFuture;
+    final enrollmentRows = await enrollmentRowsFuture;
 
     final studentsByCourse = <String, List<Map<String, dynamic>>>{};
     for (final row in enrollmentRows) {

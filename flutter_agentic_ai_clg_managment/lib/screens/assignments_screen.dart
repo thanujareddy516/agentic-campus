@@ -38,6 +38,7 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
   final _description = TextEditingController();
   late Future<List<Map<String, dynamic>>> _assignments;
   late Future<List<Map<String, dynamic>>> _courses;
+  final Map<String, Future<Map<String, dynamic>?>> _submissionLookups = {};
   String? _courseId;
   DateTime _dueAt = DateUtils.dateOnly(
     DateTime.now().add(const Duration(days: 7)),
@@ -57,10 +58,17 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
   Future<void> _reload() async {
     if (mounted) {
       setState(() {
+        _submissionLookups.clear();
         _assignments = widget.service.loadAssignments();
       });
     }
   }
+
+  Future<Map<String, dynamic>?> _submissionFor(String assignmentId) =>
+      _submissionLookups.putIfAbsent(
+        assignmentId,
+        () => widget.service.loadMySubmission(assignmentId),
+      );
 
   Future<void> _createAssignment() async {
     if (_courseId == null || _title.text.trim().isEmpty) return;
@@ -380,9 +388,7 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
             ),
             if (_role == 'student')
               FutureBuilder<Map<String, dynamic>?>(
-                future: widget.service.loadMySubmission(
-                  assignment['id'].toString(),
-                ),
+                future: _submissionFor(assignment['id'].toString()),
                 builder: (context, snapshot) {
                   if (!snapshot.hasData || snapshot.data == null) {
                     return const SizedBox.shrink();

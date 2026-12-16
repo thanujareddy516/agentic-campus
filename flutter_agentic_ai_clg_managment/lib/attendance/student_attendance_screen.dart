@@ -62,7 +62,7 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
 
   @override
   void dispose() {
-    _channel.invokeMethod('stop');
+    _channel.invokeMethod<void>('stop').catchError((_) {});
     _channel.setMethodCallHandler(null);
     super.dispose();
   }

@@ -4,6 +4,16 @@ import 'package:material_ui/material_ui.dart';
 
 /// Checks Bluetooth before starting attendance on Android and iOS.
 Future<bool> ensureAttendanceBluetooth(BuildContext context) async {
+  if (kIsWeb) {
+    if (context.mounted) {
+      await _showBluetoothMessage(
+        context,
+        'Bluetooth attendance is available in the Android and iOS apps.',
+      );
+    }
+    return false;
+  }
+
   try {
     final ready = await const MethodChannel('ble_lab')
         .invokeMethod<bool>('ensureBluetoothReady');

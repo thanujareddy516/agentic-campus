@@ -1,0 +1,41 @@
+name: Build Windows app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: flutter_agentic_ai_clg_managment
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Build Windows desktop app
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+          BACKEND_URL: ${{ vars.BACKEND_URL }}
+        shell: pwsh
+        run: |
+          if (-not $env:SUPABASE_URL -or -not $env:SUPABASE_PUBLISHABLE_KEY) {
+            throw 'Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in GitHub Actions variables.'
+          }
+          flutter build windows --release `
+            --dart-define="SUPABASE_URL=$env:SUPABASE_URL" `
+            --dart-define="SUPABASE_PUBLISHABLE_KEY=$env:SUPABASE_PUBLISHABLE_KEY" `
+            --dart-define="BACKEND_URL=$env:BACKEND_URL"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath windows-app.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unisphere-windows-app
+          path: flutter_agentic_ai_clg_managment/windows-app.zip
+          if-no-files-found: error

@@ -42,6 +42,7 @@ dependencies:
   cupertino_icons: ^1.0.8
 
   material_ui: any
+  universal_ble: 3.5.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

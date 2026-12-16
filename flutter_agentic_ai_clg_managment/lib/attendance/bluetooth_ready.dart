@@ -1,15 +1,43 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:universal_ble/universal_ble.dart';
 
-/// Checks Bluetooth before starting attendance on Android and iOS.
+/// Checks Bluetooth before starting attendance on Android, iOS, and Windows.
 Future<bool> ensureAttendanceBluetooth(BuildContext context) async {
   if (kIsWeb) {
     if (context.mounted) {
       await _showBluetoothMessage(
         context,
-        'Bluetooth attendance is available in the Android and iOS apps.',
+        'Bluetooth attendance is available in the Android, iOS, and Windows apps.',
       );
+    }
+    return false;
+  }
+
+  if (defaultTargetPlatform == TargetPlatform.windows) {
+    try {
+      final state = await UniversalBle.getBluetoothAvailabilityState();
+      final capabilities = await UniversalBlePeripheral.getCapabilities();
+      if (state == AvailabilityState.poweredOn &&
+          capabilities.supportsPeripheralMode) {
+        return true;
+      }
+      if (context.mounted) {
+        await _showBluetoothMessage(
+          context,
+          state != AvailabilityState.poweredOn
+              ? 'Turn on Bluetooth in Windows Settings, then try again.'
+              : 'This laptop cannot host the Bluetooth check-in service.',
+        );
+      }
+    } catch (error) {
+      if (context.mounted) {
+        await _showBluetoothMessage(
+          context,
+          'Windows Bluetooth is unavailable: $error',
+        );
+      }
     }
     return false;
   }
@@ -38,8 +66,7 @@ Future<bool> ensureAttendanceBluetooth(BuildContext context) async {
       }
       return false;
     }
-    // Other platforms continue through their existing Bluetooth implementation.
-    return true;
+    return false;
   } on PlatformException catch (error) {
     if (context.mounted) {
       await _showBluetoothMessage(

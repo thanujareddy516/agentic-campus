@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -9,6 +11,7 @@ import '../widgets/motion.dart';
 import 'bluetooth_ready.dart';
 import 'manual_attendance_screen.dart';
 import 'roll_beacon.dart';
+import 'windows_attendance_ble.dart';
 
 class TeacherAttendanceScreen extends StatefulWidget {
   const TeacherAttendanceScreen({
@@ -27,6 +30,9 @@ class TeacherAttendanceScreen extends StatefulWidget {
 
 class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
   static const _channel = MethodChannel('ble_lab');
+  bool get _isWindows =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+  WindowsAttendanceBle? _windowsBle;
 
   late final Future<List<Map<String, dynamic>>> _courses;
   final Set<String> _seen = {};
@@ -44,6 +50,15 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
   @override
   void initState() {
     super.initState();
+    if (_isWindows) {
+      _windowsBle = WindowsAttendanceBle(
+        onRollSeen: _onRollSeen,
+        onCheckIn: _onCheckIn,
+        onStatus: (message) {
+          if (mounted) setState(() => _status = message);
+        },
+      );
+    }
     _courses = widget.service.loadMyCourses('teacher').then((courses) {
       if (courses.length == 1) {
         _courseId = courses.single['id'].toString();
@@ -58,31 +73,37 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
         setState(() => _status = call.arguments.toString());
       } else if (call.method == 'rollSeen') {
         final data = Map<String, dynamic>.from(call.arguments as Map);
-        final token = RollBeacon.tokenFromUuid(data['uuid'].toString());
-        if (_scanning && token != null) {
-          final now = DateTime.now();
-          _forgetOldTokens(now);
-          _seenTokens[token] = now;
-          final pending = _pendingTokens.remove(token);
-          if (pending != null && now.difference(pending).inSeconds < 15) {
-            await _saveCheckIn(token);
-          }
-        }
+        await _onRollSeen(data['uuid'].toString());
       } else if (call.method == 'checkIn') {
         final data = Map<String, dynamic>.from(call.arguments as Map);
-        final token = RollBeacon.tokenFromCheckIn(data['payload'] as List<int>);
-        if (token != null && _scanning) {
-          final now = DateTime.now();
-          _forgetOldTokens(now);
-          final seen = _seenTokens[token];
-          if (seen != null && now.difference(seen).inSeconds < 15) {
-            await _saveCheckIn(token);
-          } else {
-            _pendingTokens[token] = now;
-          }
-        }
+        await _onCheckIn(data['payload'] as List<int>);
       }
     });
+  }
+
+  Future<void> _onRollSeen(String uuid) async {
+    final token = RollBeacon.tokenFromUuid(uuid);
+    if (!_scanning || token == null) return;
+    final now = DateTime.now();
+    _forgetOldTokens(now);
+    _seenTokens[token] = now;
+    final pending = _pendingTokens.remove(token);
+    if (pending != null && now.difference(pending).inSeconds < 15) {
+      await _saveCheckIn(token);
+    }
+  }
+
+  Future<void> _onCheckIn(List<int> payload) async {
+    final token = RollBeacon.tokenFromCheckIn(payload);
+    if (!_scanning || token == null) return;
+    final now = DateTime.now();
+    _forgetOldTokens(now);
+    final seen = _seenTokens[token];
+    if (seen != null && now.difference(seen).inSeconds < 15) {
+      await _saveCheckIn(token);
+    } else {
+      _pendingTokens[token] = now;
+    }
   }
 
   void _forgetOldTokens(DateTime now) {
@@ -122,7 +143,11 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
 
   @override
   void dispose() {
-    _channel.invokeMethod<void>('stop').catchError((_) {});
+    if (_isWindows) {
+      unawaited(_windowsBle!.stop());
+    } else {
+      _channel.invokeMethod<void>('stop').catchError((_) {});
+    }
     if (_sessionId != null) {
       widget.service.closeAttendanceSession(_sessionId!).catchError((_) {});
     }
@@ -141,9 +166,13 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
         setState(() => _status = 'Turn on Bluetooth to record attendance.');
         return;
       }
-      await _channel.invokeMethod('startTeacherServer');
+      if (_isWindows) {
+        await _windowsBle!.start();
+      } else {
+        await _channel.invokeMethod('startTeacherServer');
+      }
       _sessionId = await widget.service.startAttendanceSession(_courseId!);
-      await _channel.invokeMethod('startRollScan');
+      if (!_isWindows) await _channel.invokeMethod('startRollScan');
       if (mounted) {
         setState(() {
           _seen.clear();
@@ -170,6 +199,7 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
         setState(() => _status = 'Bluetooth setup is not added yet.');
       }
     } catch (error) {
+      if (_isWindows) await _windowsBle!.stop();
       if (_sessionId != null) {
         await widget.service.closeAttendanceSession(_sessionId!);
       }
@@ -188,7 +218,11 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
     if (mounted) setState(() => _scanning = false);
     var stopError = false;
     try {
-      await _channel.invokeMethod('stop');
+      if (_isWindows) {
+        await _windowsBle!.stop();
+      } else {
+        await _channel.invokeMethod('stop');
+      }
     } catch (error) {
       stopError = true;
       if (mounted) setState(() => _status = 'Bluetooth could not stop: $error');
@@ -308,7 +342,7 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
                 child: ListTile(
                   leading: const Icon(Icons.info_outline_rounded),
                   title: const Text(
-                    'Bluetooth scanning requires the mobile app',
+                    'Bluetooth scanning requires the mobile or Windows app',
                   ),
                   subtitle: const Text(
                     'In Chrome, select a course and use manual attendance below.',

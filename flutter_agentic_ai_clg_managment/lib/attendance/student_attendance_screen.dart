@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -9,6 +10,7 @@ import '../widgets/metal_fx.dart';
 import '../widgets/motion.dart';
 import 'bluetooth_ready.dart';
 import 'roll_beacon.dart';
+import 'windows_student_ble.dart';
 
 class StudentAttendanceScreen extends StatefulWidget {
   const StudentAttendanceScreen({
@@ -29,6 +31,9 @@ class StudentAttendanceScreen extends StatefulWidget {
 
 class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
   static const _channel = MethodChannel('ble_lab');
+  bool get _isWindows =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+  WindowsStudentBle? _windowsBle;
 
   bool _broadcasting = false;
   bool _sending = false;
@@ -45,6 +50,7 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
   @override
   void initState() {
     super.initState();
+    if (_isWindows) _windowsBle = WindowsStudentBle();
     _records = widget.service.loadMyAttendance();
     _channel.setMethodCallHandler((call) async {
       if (!mounted || call.method != 'log') return;
@@ -67,7 +73,11 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
   @override
   void dispose() {
     _beaconRefresh?.cancel();
-    _channel.invokeMethod<void>('stop').catchError((_) {});
+    if (_isWindows) {
+      unawaited(_windowsBle!.stop());
+    } else {
+      _channel.invokeMethod<void>('stop').catchError((_) {});
+    }
     _channel.setMethodCallHandler(null);
     super.dispose();
   }
@@ -109,7 +119,11 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
       if (!mounted) return;
       if (beacon == null) {
         _beaconRefresh?.cancel();
-        await _channel.invokeMethod<void>('stop');
+        if (_isWindows) {
+          await _windowsBle!.stop();
+        } else {
+          await _channel.invokeMethod<void>('stop');
+        }
         if (mounted) {
           setState(() {
             _broadcasting = false;
@@ -120,11 +134,15 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
         return;
       }
       final token = beacon['token'].toString();
-      await _channel.invokeMethod('startPeripheral', {
-        'tokenUuid': RollBeacon.uuidForToken(token),
-        'fixedSvc': false,
-        'readValue': Uint8List(0),
-      });
+      if (_isWindows) {
+        await _windowsBle!.startBeacon(token);
+      } else {
+        await _channel.invokeMethod('startPeripheral', {
+          'tokenUuid': RollBeacon.uuidForToken(token),
+          'fixedSvc': false,
+          'readValue': Uint8List(0),
+        });
+      }
       if (mounted) {
         setState(() {
           _token = token;
@@ -136,7 +154,11 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
       }
     } catch (error) {
       _beaconRefresh?.cancel();
-      await _channel.invokeMethod<void>('stop').catchError((_) {});
+      if (_isWindows) {
+        await _windowsBle!.stop();
+      } else {
+        await _channel.invokeMethod<void>('stop').catchError((_) {});
+      }
       if (mounted) {
         setState(() {
           _broadcasting = false;
@@ -163,13 +185,27 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
     setState(() {
       _sending = true;
       _requestDelivered = false;
-      _status = 'Looking for the teacher’s phone…';
+      _status = _isWindows
+          ? 'Looking for the teacher’s Bluetooth device…'
+          : 'Looking for the teacher’s phone…';
     });
 
     try {
-      await _channel.invokeMethod('checkInToTeacher', {
-        'payload': RollBeacon.checkInToken(token),
-      });
+      if (_isWindows) {
+        await _windowsBle!.checkIn(RollBeacon.checkInToken(token));
+        if (mounted) {
+          setState(() {
+            _requestDelivered = true;
+            _sending = false;
+            _status = 'Bluetooth check-in sent to the teacher. Tap Refresh to see your attendance.';
+            _records = widget.service.loadMyAttendance();
+          });
+        }
+      } else {
+        await _channel.invokeMethod('checkInToTeacher', {
+          'payload': RollBeacon.checkInToken(token),
+        });
+      }
     } on PlatformException catch (e) {
       if (mounted) {
         setState(() {
@@ -184,12 +220,23 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
           _status = 'Bluetooth setup is not added yet.';
         });
       }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _sending = false;
+          _status = 'Could not send Bluetooth check-in: $error';
+        });
+      }
     }
   }
 
   Future<void> _stop() async {
     _beaconRefresh?.cancel();
-    await _channel.invokeMethod('stop');
+    if (_isWindows) {
+      await _windowsBle!.stop();
+    } else {
+      await _channel.invokeMethod('stop');
+    }
     if (mounted) {
       setState(() {
         _broadcasting = false;

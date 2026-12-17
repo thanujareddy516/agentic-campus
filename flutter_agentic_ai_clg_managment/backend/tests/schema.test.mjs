@@ -47,6 +47,7 @@ before(async () => {
     -- Test users stand in for accounts the Dean made (app_metadata.created_by = 'dean').
     -- The sign-up test at the end inserts a public sign-up instead.
     create table auth.users (id uuid primary key default gen_random_uuid(), email text unique,
+                             banned_until timestamptz,
                              raw_user_meta_data jsonb default '{}'::jsonb,
                              raw_app_meta_data jsonb default '{"created_by": "dean"}'::jsonb);
     create function auth.uid() returns uuid language sql stable as
@@ -282,8 +283,9 @@ test("public sign-ups wait for the Dean's approval", async () => {
     `insert into auth.users (email, raw_user_meta_data, raw_app_meta_data)
      values ('signup@atriauniversity.edu.in', '{"full_name": "New Person"}', '{"provider": "email"}') returning id`)).rows[0].id;
   ids.signup = id;
-  const p = (await db.query(`select role, is_active, full_name from profiles where id = $1`, [id])).rows[0];
-  assert.deepEqual(p, { role: "student", is_active: false, full_name: "New Person" }, "starts as an inactive student");
+  const p = (await db.query(`select role, is_active, approval_status, full_name from profiles where id = $1`, [id])).rows[0];
+  assert.deepEqual(p, { role: "student", is_active: false, approval_status: "pending", full_name: "New Person" },
+    "starts as a pending student");
   const enrolled = async () =>
     (await db.query(`select count(*)::int n from student_enrollments where student_id = $1`, [id])).rows[0].n;
   assert.equal(await enrolled(), 0, "not enrolled before approval");
@@ -295,6 +297,8 @@ test("public sign-ups wait for the Dean's approval", async () => {
 
   // Cannot approve themselves or change their role.
   assert.ok((await as("signup", `update profiles set is_active = true where id = $1`, [id])).error, "cannot self-approve");
+  assert.ok((await as("signup", `update profiles set approval_status = 'approved' where id = $1`, [id])).error,
+    "cannot change own review status");
   assert.ok((await as("signup", `update profiles set role = 'admin' where id = $1`, [id])).error, "cannot self-promote");
 
   // The Dean (server) approves -> active, enrolled, and can see campus data.

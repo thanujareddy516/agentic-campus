@@ -1,7 +1,8 @@
 {
     "name": "Univerze",
     "short_name": "Univerze",
-    "start_url": ".",
+    "start_url": "./",
+    "scope": "./",
     "display": "standalone",
     "background_color": "#FFFFFF",
     "theme_color": "#172D8C",

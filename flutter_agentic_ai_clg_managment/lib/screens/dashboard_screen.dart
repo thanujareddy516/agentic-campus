@@ -337,15 +337,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                           widget.onOpenPage('Leave'),
                                     ),
                                   ),
-                                  const SizedBox(height: 14),
-                                  _EntranceCard(
-                                    delay: 4,
-                                    child: PendingApprovalsPanel(
-                                      service: widget.service,
-                                      onOpenAccounts: () =>
-                                          widget.onOpenPage('Manage Accounts'),
-                                    ),
-                                  ),
                                 ],
                               ),
                             ),
@@ -406,15 +397,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             service: widget.service,
                             onOpenAttendance: () =>
                                 widget.onOpenPage('Attendance'),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        _EntranceCard(
-                          delay: 6,
-                          child: PendingApprovalsPanel(
-                            service: widget.service,
-                            onOpenAccounts: () =>
-                                widget.onOpenPage('Manage Accounts'),
                           ),
                         ),
                       ],

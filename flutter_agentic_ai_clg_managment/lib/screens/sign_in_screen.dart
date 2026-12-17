@@ -84,7 +84,7 @@ class _SignInScreenState extends State<SignInScreen> {
   bool _isCollegeEmail(String email) =>
       email.toLowerCase().endsWith(_collegeDomain);
 
-  // New accounts start inactive: the Dean approves them in Manage Accounts.
+  // New accounts start inactive until an administrator approves them.
   Future<void> _createAccount() async {
     if (!widget.authReady || _loading) return;
     final name = _name.text.trim();

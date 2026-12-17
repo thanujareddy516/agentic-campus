@@ -79,4 +79,29 @@ void main() {
       expect(exception, isNull);
     }
   });
+
+  testWidgets('app guide can finish on a phone layout', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      const UniSphereApp(configured: false, demoMode: true),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 650));
+    expect(find.text('1 of 6'), findsOneWidget);
+
+    for (var step = 1; step < 6; step++) {
+      await tester.tap(find.widgetWithText(FilledButton, 'Next'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 260));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump();
+      expect(find.text('${step + 1} of 6'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
 }

@@ -8,8 +8,8 @@ This document describes the frontend integration with the existing Univerze back
 | File | Reason and important code | Backend feature connected |
 |---|---|---|
 | `lib/screens/sign_in_screen.dart` | Email/password form using Supabase Auth. Supabase owns credential checking and session creation; the app displays authentication errors. | Supabase Auth password sign-in (`/auth/v1/token?grant_type=password` through `supabase_flutter`). The resulting session token authenticates the FastAPI calls. |
-| `lib/screens/feature_screen.dart` | AI chat, chat history, Confirm/Cancel buttons, data lists, account-management form, and explicit empty/error/pending states. | `POST /agent`; direct RLS-protected tables `chat_conversations`, `chat_messages`, `ai_actions`, `timetable_entries`, `student_enrollments`, `announcements`, `leave_requests`, `messages`, `profiles`; RPC `mark_messages_read`; `POST /admin/users`. |
-| `lib/services/unisphere_service.dart` | Beginner-readable collection of Supabase reads/RPC calls and authenticated JSON POST requests. It sends the current access token and turns backend errors into visible exceptions. | Existing API routes `POST /agent` and `POST /admin/users`; existing Supabase tables/RPC from migrations. No new API paths are introduced. |
+| `lib/screens/feature_screen.dart` | AI chat, chat history, Confirm/Cancel buttons, data lists, and explicit empty/error/pending states. | `POST /agent`; direct RLS-protected tables `chat_conversations`, `chat_messages`, `ai_actions`, `timetable_entries`, `student_enrollments`, `announcements`, `leave_requests`, `messages`, `profiles`; RPC `mark_messages_read`; account-management UI removed. |
+| `lib/services/unisphere_service.dart` | Beginner-readable collection of Supabase reads/RPC calls and authenticated JSON POST requests. It sends the current access token and turns backend errors into visible exceptions. | Existing API routes `POST /agent` and existing Supabase tables/RPC from migrations. No new API paths are introduced. |
 | `test/widget_test.dart` | Updated the old prototype-only widget test so it checks the setup/configuration screen without needing a live Supabase account. | Verifies configuration guidance only; no backend call. |
 | `docs/FRONTEND_CHANGELOG.md` | This implementation record, endpoint map, unsupported-feature list, and run instructions. | Documents all connected backend surfaces. |
 
@@ -17,7 +17,7 @@ This document describes the frontend integration with the existing Univerze back
 
 | File | What changed and why | Backend feature connected |
 |---|---|---|
-| `lib/main.dart` | Replaced the simulated role dropdown and placeholder navigation with Supabase initialization, session/profile loading, sign-in/sign-out, role-based sidebar choices, and the existing Univerze navy/blue drawer/home visual style. Configuration is read through `--dart-define`; no server key is embedded. Attendance, assignments, and settings open an explicit unsupported screen. | Supabase Auth/session and `profiles`; role controls whether the Dean-only account screen is shown. Feature calls are handled by the service below. |
+| `lib/main.dart` | Replaced the simulated role dropdown and placeholder navigation with Supabase initialization, session/profile loading, sign-in/sign-out, role-based sidebar choices, and the existing Univerze navy/blue drawer/home visual style. Configuration is read through `--dart-define`; no server key is embedded. Attendance, assignments, and settings open an explicit unsupported screen. | Supabase Auth/session and `profiles`; role controls role-specific navigation. Feature calls are handled by the service below. |
 | `pubspec.yaml` | Added `supabase_flutter` for Supabase Auth/database/RPC access and `http` for FastAPI requests. | Enables the already-existing Supabase and FastAPI interfaces. |
 | `pubspec.lock` | Updated by Flutter dependency resolution to pin the packages required by `pubspec.yaml`. | Same as above. |
 | `android/app/src/main/AndroidManifest.xml` | Added Android Internet permission. Enabled cleartext HTTP to support the backend's documented local `http://` development URL; deployed backend URLs should use HTTPS. | Network transport required for Supabase and the FastAPI API. |
@@ -33,7 +33,7 @@ This document describes the frontend integration with the existing Univerze back
 
 - **`POST /agent` — chat:** request body is `{"message":"...","conversation_id":"optional UUID"}`. The reply provides a `conversation_id`, markdown `reply`, `tools_used`, and nullable `pending_action`. The app re-reads the persisted conversation after sending.
 - **`POST /agent` — confirm/cancel:** request body is `{"action_id":"UUID","decision":"confirm"}` or `"cancel"`. Pending actions are shown with explicit buttons. The app surfaces the backend's error message for expired, already-used, forbidden, rate-limited, or unavailable requests.
-- **`POST /admin/users` — Dean account tools:** supports the backend's existing `create_user`, `set_password`, and `set_active` actions. The request body includes the corresponding fields from `backend/app/admin_users.py`. The server remains responsible for validating and enforcing the admin role.
+- **`POST /admin/users`:** the backend endpoint remains available, but the frontend no longer exposes account-management controls.
 - **`GET /health`:** exists in the backend but is not needed for the implemented screens, so the app does not call it.
 
 All FastAPI POST calls include `Authorization: Bearer <current Supabase access token>` and JSON content type. The frontend never uses the Supabase secret key or NVIDIA API key.
@@ -54,7 +54,7 @@ Supabase Flutter calls use the authenticated user's session and existing databas
 
 ### Role enforcement
 
-The profile's actual `role` (`student`, `teacher`, or `admin`) drives the navigation. The frontend hides Dean account management from non-admin users, but security remains enforced by `/admin/users` and database RLS. AI tool availability and action permissions remain enforced by the backend. The frontend does not permit selecting or changing a role to gain access.
+The profile's actual `role` (`student`, `teacher`, or `admin`) drives the navigation. The frontend does not expose account-management controls; database access remains protected by RLS. AI tool availability and action permissions remain enforced by the backend. The frontend does not permit selecting or changing a role to gain access.
 
 ## Features pending backend support
 

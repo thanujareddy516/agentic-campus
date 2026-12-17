@@ -562,6 +562,9 @@ class _UniSphereHomeState extends State<UniSphereHome>
   int _guideMeasurementEpoch = 0;
   bool _railExpanded = false;
   String? _pendingAiPrompt;
+  int _unreadNotificationCount = 0;
+  int _notificationReadRevision = 0;
+  Timer? _notificationRefreshTimer;
 
   bool get _usesFeatureRail => MediaQuery.sizeOf(context).width >= 1000;
 
@@ -575,22 +578,24 @@ class _UniSphereHomeState extends State<UniSphereHome>
     }
   }
 
-  Future<void> _openGuideNavigation() async {
+  Future<void> _openGuideNavigation({required GlobalKey targetKey}) async {
     if (_usesFeatureRail) {
       if (_railExpanded) return;
       setState(() => _railExpanded = true);
-      await _waitForNavigationMotion();
+      await _waitForNavigationMotion(targetKey: targetKey);
       return;
     }
     _scaffoldKey.currentState?.openDrawer();
-    await _waitForNavigationMotion();
+    await _waitForNavigationMotion(targetKey: targetKey);
   }
 
-  Future<void> _waitForNavigationMotion() async {
-    if (_reduceMotion) {
-      await WidgetsBinding.instance.endOfFrame;
-    } else {
-      await Future<void>.delayed(_pageTransitionDuration);
+  Future<void> _waitForNavigationMotion({GlobalKey? targetKey}) async {
+    if (!_reduceMotion) {
+      await Future<void>.delayed(const Duration(milliseconds: 220));
+    }
+    if (mounted) await WidgetsBinding.instance.endOfFrame;
+    if (mounted && targetKey != null) {
+      setState(() => _guideMeasurementEpoch++);
     }
   }
 
@@ -646,6 +651,7 @@ class _UniSphereHomeState extends State<UniSphereHome>
     final assignments = widget.service.demoMode
         ? Future.value(<Map<String, dynamic>>[])
         : widget.service.loadAssignments();
+    var markedSeen = false;
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -657,7 +663,10 @@ class _UniSphereHomeState extends State<UniSphereHome>
           ],
         ),
         content: SizedBox(
-          width: 520,
+          width: math.max(
+            0,
+            math.min(520, MediaQuery.sizeOf(context).width - 56),
+          ),
           child:
               FutureBuilder<
                 (List<Map<String, dynamic>>, List<Map<String, dynamic>>)
@@ -676,53 +685,100 @@ class _UniSphereHomeState extends State<UniSphereHome>
                       'Updates could not be loaded. Check your connection and try again.',
                     );
                   }
-                  final updates = <_SearchResult>[];
+                  if (snapshot.hasData && !markedSeen) {
+                    markedSeen = true;
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (!mounted) return;
+                      setState(() => _unreadNotificationCount = 0);
+                      _markNotificationsSeen();
+                    });
+                  }
+                  final updates = <_CampusUpdate>[];
                   for (final item
                       in snapshot.data?.$1 ?? const <Map<String, dynamic>>[]) {
                     updates.add(
-                      _SearchResult(
-                        item['title']?.toString() ?? 'Announcement',
-                        item['created_at']?.toString() ?? 'Campus announcement',
-                        'Announcements',
-                        Icons.campaign_outlined,
+                      _CampusUpdate(
+                        title: item['title']?.toString() ?? 'Announcement',
+                        description: item['body']?.toString() ?? '',
+                        audience: _announcementAudience(item),
+                        postedAt: _formatUpdateTime(item['created_at']),
+                        sortAt:
+                            DateTime.tryParse(
+                              item['created_at']?.toString() ?? '',
+                            ) ??
+                            DateTime.fromMillisecondsSinceEpoch(0),
+                        page: 'Announcements',
+                        icon: Icons.campaign_outlined,
                       ),
                     );
                   }
                   for (final item
                       in snapshot.data?.$2 ?? const <Map<String, dynamic>>[]) {
                     updates.add(
-                      _SearchResult(
-                        item['title']?.toString() ?? 'Coursework',
-                        item['due_at']?.toString() ?? 'New coursework',
-                        'Coursework',
-                        Icons.assignment_outlined,
+                      _CampusUpdate(
+                        title: item['title']?.toString() ?? 'Coursework',
+                        description: item['description']?.toString() ?? '',
+                        audience:
+                            _nestedValue(item['courses'], 'code') ??
+                            'Your coursework',
+                        postedAt: 'Due ${_formatUpdateTime(item['due_at'])}',
+                        sortAt:
+                            DateTime.tryParse(
+                              item['created_at']?.toString() ?? '',
+                            ) ??
+                            DateTime.fromMillisecondsSinceEpoch(0),
+                        page: 'Coursework',
+                        icon: Icons.assignment_outlined,
                       ),
                     );
                   }
+                  updates.sort((a, b) => b.sortAt.compareTo(a.sortAt));
                   if (updates.isEmpty) {
                     return const Text(
                       'You’re all caught up. New announcements and coursework will appear here.',
                     );
                   }
                   return ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 420),
+                    constraints: BoxConstraints(
+                      maxHeight: MediaQuery.sizeOf(context).height * .55,
+                    ),
                     child: ListView(
                       shrinkWrap: true,
                       children: updates
                           .take(20)
                           .map(
-                            (item) => ListTile(
-                              leading: Icon(item.icon),
-                              title: Text(item.title),
-                              subtitle: Text(
-                                item.subtitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                            (item) => Card(
+                              margin: const EdgeInsets.only(bottom: 8),
+                              child: ListTile(
+                                isThreeLine: true,
+                                leading: CircleAvatar(
+                                  child: Icon(item.icon, size: 20),
+                                ),
+                                title: Text(
+                                  item.title,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                subtitle: Text(
+                                  '${item.audience} · ${item.postedAt}'
+                                  '${item.description.isEmpty ? '' : '\n${item.description}'}',
+                                  maxLines: 3,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                onTap: () {
+                                  Navigator.pop(dialogContext);
+                                  if (item.page == 'Announcements') {
+                                    WidgetsBinding.instance
+                                        .addPostFrameCallback((_) {
+                                          if (mounted) {
+                                            _showAnnouncementDetails(item);
+                                          }
+                                        });
+                                  } else {
+                                    _navigateTo(item.page);
+                                  }
+                                },
                               ),
-                              onTap: () {
-                                Navigator.pop(dialogContext);
-                                _navigateTo(item.page);
-                              },
                             ),
                           )
                           .toList(),
@@ -740,6 +796,158 @@ class _UniSphereHomeState extends State<UniSphereHome>
       ),
     );
   }
+
+  String _announcementAudience(Map<String, dynamic> announcement) {
+    final course = _nestedValue(announcement['courses'], 'code');
+    return course == null ? 'Everyone' : 'Course $course';
+  }
+
+  String? _nestedValue(dynamic value, String key) =>
+      value is Map ? value[key]?.toString() : null;
+
+  String _formatUpdateTime(dynamic value) {
+    final date = DateTime.tryParse(value?.toString() ?? '')?.toLocal();
+    if (date == null) return 'Time unavailable';
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
+    final minute = date.minute.toString().padLeft(2, '0');
+    final period = date.hour < 12 ? 'AM' : 'PM';
+    return '${months[date.month - 1]} ${date.day}, $hour:$minute $period';
+  }
+
+  void _showAnnouncementDetails(_CampusUpdate update) {
+    showDialog<void>(
+      context: context,
+      builder: (detailContext) => AlertDialog(
+        title: Text(update.title),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('${update.audience} · ${update.postedAt}'),
+              if (update.description.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text(update.description),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(detailContext);
+              _navigateTo('Announcements');
+            },
+            child: const Text('All announcements'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(detailContext),
+            child: const Text('Done'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String get _notificationReadKey {
+    final user = widget.profile['id'] ?? widget.profile['email'] ?? 'guest';
+    return 'unisphere_notifications_seen_${user.toString().toLowerCase()}';
+  }
+
+  Future<void> _refreshUnreadNotifications() async {
+    if (widget.service.demoMode) return;
+    final revision = _notificationReadRevision;
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final stored = preferences.getString(_notificationReadKey);
+      final now = DateTime.now().toUtc();
+      // On first use, show updates from the last day so a newly signed-in user
+      // can notice a campus announcement posted before opening the app.
+      final seenAt =
+          DateTime.tryParse(stored ?? '') ??
+          now.subtract(const Duration(days: 1));
+      final results = await Future.wait([
+        widget.service.loadAnnouncements(),
+        widget.service.loadAssignments(),
+      ]);
+      final unread = [...results[0], ...results[1]].where((item) {
+        final createdAt = DateTime.tryParse(
+          item['created_at']?.toString() ?? '',
+        );
+        return createdAt != null && createdAt.isAfter(seenAt);
+      }).length;
+      if (!mounted || revision != _notificationReadRevision) return;
+      setState(() => _unreadNotificationCount = unread);
+      if (stored == null &&
+          preferences.getString(_notificationReadKey) == null &&
+          revision == _notificationReadRevision) {
+        await preferences.setString(
+          _notificationReadKey,
+          seenAt.toIso8601String(),
+        );
+      }
+    } catch (_) {
+      // Keep the last known badge value while the network is unavailable.
+    }
+  }
+
+  Future<void> _markNotificationsSeen() async {
+    _notificationReadRevision++;
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setString(
+        _notificationReadKey,
+        DateTime.now().toUtc().toIso8601String(),
+      );
+    } catch (_) {
+      // The updates list remains available if local storage is unavailable.
+    }
+  }
+
+  Widget _notificationIcon() => Stack(
+    clipBehavior: Clip.none,
+    children: [
+      const Icon(Icons.notifications_none_rounded),
+      if (_unreadNotificationCount > 0)
+        Positioned(
+          top: -7,
+          right: -9,
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 17, minHeight: 17),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+            decoration: const BoxDecoration(
+              color: Color(0xFFDA3448),
+              shape: BoxShape.circle,
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              _unreadNotificationCount > 99
+                  ? '99+'
+                  : '$_unreadNotificationCount',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 9,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ),
+    ],
+  );
 
   void _showContextHelp() {
     final details = switch (_page) {
@@ -790,12 +998,18 @@ class _UniSphereHomeState extends State<UniSphereHome>
     super.initState();
     _pageMotion.addStatusListener(_onPageMotionStatus);
     _pageMotion.value = 1;
+    _refreshUnreadNotifications();
+    _notificationRefreshTimer = Timer.periodic(
+      const Duration(seconds: 15),
+      (_) => _refreshUnreadNotifications(),
+    );
     _showGuideForFirstUse();
     _checkForUpdate();
   }
 
   @override
   void dispose() {
+    _notificationRefreshTimer?.cancel();
     _pageMotion.removeStatusListener(_onPageMotionStatus);
     _pageMotion.dispose();
     super.dispose();
@@ -838,7 +1052,11 @@ class _UniSphereHomeState extends State<UniSphereHome>
         !_usesFeatureRail && (_scaffoldKey.currentState?.isDrawerOpen ?? false);
     if (!_usesFeatureRail) _scaffoldKey.currentState?.closeDrawer();
     if (drawerWasOpen) {
-      await _waitForNavigationMotion();
+      await _waitForNavigationMotion(
+        targetKey: _page == 'AI Assistant'
+            ? _attendanceMenuTourKey
+            : _aiMenuTourKey,
+      );
     }
     if (!mounted) return;
     final pageChanged = _page != page;
@@ -895,18 +1113,18 @@ class _UniSphereHomeState extends State<UniSphereHome>
     if (_guideBusy) return;
     final step = _tourStep;
     if (step == null) return;
-    _guideBusy = true;
+    setState(() => _guideBusy = true);
     try {
       switch (step) {
         case 0:
-          await _openGuideNavigation();
+          await _openGuideNavigation(targetKey: _aiMenuTourKey);
           if (mounted) setState(() => _tourStep = 1);
           return;
         case 1:
           await _moveGuideTo('AI Assistant', 2);
           return;
         case 2:
-          await _openGuideNavigation();
+          await _openGuideNavigation(targetKey: _attendanceMenuTourKey);
           if (mounted) setState(() => _tourStep = 3);
           return;
         case 3:
@@ -919,8 +1137,23 @@ class _UniSphereHomeState extends State<UniSphereHome>
           await _finishGuide();
           return;
       }
+    } catch (_) {
+      if (!mounted) return;
+      if (step + 1 >= _tourTargets.length) {
+        await _finishGuide();
+      } else {
+        setState(() {
+          _tourStep = step + 1;
+          _tourVisible = true;
+          _guideMeasurementEpoch++;
+        });
+      }
     } finally {
-      _guideBusy = false;
+      if (mounted) {
+        setState(() => _guideBusy = false);
+      } else {
+        _guideBusy = false;
+      }
     }
   }
 
@@ -928,13 +1161,13 @@ class _UniSphereHomeState extends State<UniSphereHome>
     if (_guideBusy) return;
     final step = _tourStep;
     if (step == null || step == 0) return;
-    _guideBusy = true;
+    setState(() => _guideBusy = true);
     try {
       switch (step) {
         case 1:
           if (_usesFeatureRail) {
             setState(() => _railExpanded = false);
-            await _waitForNavigationMotion();
+            await _waitForNavigationMotion(targetKey: _aiMenuTourKey);
             if (mounted) {
               setState(() {
                 _tourStep = 0;
@@ -947,22 +1180,34 @@ class _UniSphereHomeState extends State<UniSphereHome>
           }
           return;
         case 2:
-          await _openGuideNavigation();
+          await _openGuideNavigation(targetKey: _aiMenuTourKey);
           if (mounted) setState(() => _tourStep = 1);
           return;
         case 3:
           await _moveGuideTo('AI Assistant', 2);
           return;
         case 4:
-          await _openGuideNavigation();
+          await _openGuideNavigation(targetKey: _attendanceMenuTourKey);
           if (mounted) setState(() => _tourStep = 3);
           return;
         case 5:
           await _moveGuideTo('Attendance', 4);
           return;
       }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _tourStep = step > 0 ? step - 1 : 0;
+          _tourVisible = true;
+          _guideMeasurementEpoch++;
+        });
+      }
     } finally {
-      _guideBusy = false;
+      if (mounted) {
+        setState(() => _guideBusy = false);
+      } else {
+        _guideBusy = false;
+      }
     }
   }
 
@@ -1108,9 +1353,6 @@ class _UniSphereHomeState extends State<UniSphereHome>
       'Leave',
       'Messages',
       'Profile',
-      if (widget.profile['role'] == 'admin' &&
-          widget.service.apiBaseUrl.isNotEmpty)
-        'Manage Accounts',
     ];
   }
 
@@ -1488,7 +1730,7 @@ class _UniSphereHomeState extends State<UniSphereHome>
               tooltip: 'Notifications and updates',
               iconSize: 21,
               onPressed: _showNotificationCenter,
-              icon: const Icon(Icons.notifications_none_rounded),
+              icon: _notificationIcon(),
             ),
             IconButton(
               tooltip: 'Help for this page',
@@ -1503,11 +1745,11 @@ class _UniSphereHomeState extends State<UniSphereHome>
                 if (action == 'updates') _showNotificationCenter();
                 if (action == 'help') _showContextHelp();
               },
-              itemBuilder: (context) => const [
+              itemBuilder: (context) => [
                 PopupMenuItem(
                   value: 'updates',
                   child: ListTile(
-                    leading: Icon(Icons.notifications_none_rounded),
+                    leading: _notificationIcon(),
                     title: Text('Updates'),
                     contentPadding: EdgeInsets.zero,
                   ),
@@ -1555,8 +1797,7 @@ class _UniSphereHomeState extends State<UniSphereHome>
       body: AnimatedBuilder(
         animation: _pageMotion,
         builder: (context, _) {
-          final isTransitioning =
-              _pageMotion.status == AnimationStatus.forward;
+          final isTransitioning = _pageMotion.status == AnimationStatus.forward;
           return ClipRect(
             child: Stack(
               fit: StackFit.expand,
@@ -1593,6 +1834,7 @@ class _UniSphereHomeState extends State<UniSphereHome>
             measurementEpoch: _guideMeasurementEpoch,
             step: _tourStep! + 1,
             totalSteps: _tourTargets.length,
+            busy: _guideBusy,
             onBack: _tourStep == 0 ? null : _backGuide,
             onNext: _advanceGuide,
             onSkip: _finishGuide,
@@ -1637,10 +1879,22 @@ class _FeatureTitle extends StatelessWidget {
   }
 }
 
-class _SearchResult {
-  const _SearchResult(this.title, this.subtitle, this.page, this.icon);
+class _CampusUpdate {
+  const _CampusUpdate({
+    required this.title,
+    required this.description,
+    required this.audience,
+    required this.postedAt,
+    required this.sortAt,
+    required this.page,
+    required this.icon,
+  });
+
   final String title;
-  final String subtitle;
+  final String description;
+  final String audience;
+  final String postedAt;
+  final DateTime sortAt;
   final String page;
   final IconData icon;
 }
@@ -1666,6 +1920,7 @@ class _SpotlightTour extends StatefulWidget {
     required this.measurementEpoch,
     required this.step,
     required this.totalSteps,
+    required this.busy,
     required this.onNext,
     required this.onSkip,
     this.onBack,
@@ -1676,6 +1931,7 @@ class _SpotlightTour extends StatefulWidget {
   final int measurementEpoch;
   final int step;
   final int totalSteps;
+  final bool busy;
   final VoidCallback onNext;
   final VoidCallback onSkip;
   final VoidCallback? onBack;
@@ -1689,7 +1945,7 @@ class _SpotlightTourState extends State<_SpotlightTour>
   final _overlayKey = GlobalKey();
   late final AnimationController _transition = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 420),
+    duration: const Duration(milliseconds: 240),
   );
   Rect? _fromTargetRect;
   Rect? _targetRect;
@@ -1707,7 +1963,7 @@ class _SpotlightTourState extends State<_SpotlightTour>
     super.didChangeDependencies();
     _transition.duration = MediaQuery.of(context).disableAnimations
         ? Duration.zero
-        : const Duration(milliseconds: 420);
+        : const Duration(milliseconds: 240);
   }
 
   @override
@@ -1724,16 +1980,20 @@ class _SpotlightTourState extends State<_SpotlightTour>
       if (!mounted) return;
       final render = widget.target.key.currentContext?.findRenderObject();
       final overlay = _overlayKey.currentContext?.findRenderObject();
-      if (render is! RenderBox ||
-          overlay is! RenderBox ||
-          !render.hasSize ||
-          !overlay.hasSize ||
-          render.size.isEmpty ||
-          overlay.size.isEmpty) {
+      if (overlay is! RenderBox || !overlay.hasSize || overlay.size.isEmpty) {
         if (retry < 8) {
           WidgetsBinding.instance.scheduleFrame();
           _measureTarget(retry: retry + 1);
         }
+        _setFallbackTarget(MediaQuery.sizeOf(context));
+        return;
+      }
+      if (render is! RenderBox || !render.hasSize || render.size.isEmpty) {
+        if (retry < 8) {
+          WidgetsBinding.instance.scheduleFrame();
+          _measureTarget(retry: retry + 1);
+        }
+        _setFallbackTarget(overlay.size);
         return;
       }
       final origin =
@@ -1773,6 +2033,21 @@ class _SpotlightTourState extends State<_SpotlightTour>
     });
   }
 
+  void _setFallbackTarget(Size size) {
+    if (_targetReady) return;
+    final fallback = Rect.fromCenter(
+      center: size.center(Offset.zero),
+      width: 2,
+      height: 2,
+    );
+    setState(() {
+      _fromTargetRect = fallback;
+      _targetRect = fallback;
+      _targetReady = true;
+      _transition.value = 1;
+    });
+  }
+
   @override
   void dispose() {
     _transition.dispose();
@@ -1781,7 +2056,7 @@ class _SpotlightTourState extends State<_SpotlightTour>
 
   Rect _cardRectFor(Rect target, Size size) {
     const gap = 14.0;
-    final cardHeight = math.min(292.0, size.height - 32.0).toDouble();
+    final cardHeight = math.min(400.0, size.height - 32.0).toDouble();
     final cardWidth = math.min(400.0, size.width - 32.0).toDouble();
     final left = (target.center.dx - cardWidth / 2)
         .clamp(16.0, size.width - cardWidth - 16.0)
@@ -1819,7 +2094,7 @@ class _SpotlightTourState extends State<_SpotlightTour>
         CurvedAnimation(parent: _transition, curve: Curves.easeInOutCubic),
       );
       return AnimatedOpacity(
-        opacity: widget.visible && _targetReady ? 1 : 0,
+        opacity: widget.visible ? 1 : 0,
         duration: reduceMotion
             ? Duration.zero
             : const Duration(milliseconds: 140),
@@ -1859,6 +2134,7 @@ class _SpotlightTourState extends State<_SpotlightTour>
                   step: widget.step,
                   total: widget.totalSteps,
                   reduceMotion: reduceMotion,
+                  busy: widget.busy,
                   onBack: widget.onBack,
                   onNext: widget.onNext,
                   onSkip: widget.onSkip,
@@ -1918,6 +2194,7 @@ class _TourCard extends StatelessWidget {
     required this.step,
     required this.total,
     required this.reduceMotion,
+    required this.busy,
     required this.onBack,
     required this.onNext,
     required this.onSkip,
@@ -1926,6 +2203,7 @@ class _TourCard extends StatelessWidget {
   final int step;
   final int total;
   final bool reduceMotion;
+  final bool busy;
   final VoidCallback? onBack;
   final VoidCallback onNext;
   final VoidCallback onSkip;
@@ -1935,149 +2213,178 @@ class _TourCard extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     return Material(
       color: Colors.transparent,
-      child: Card(
-        elevation: 18,
-        shadowColor: Colors.black.withValues(alpha: .3),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: math
+              .min(400, MediaQuery.sizeOf(context).height - 32)
+              .toDouble(),
+        ),
+        child: Card(
+          elevation: 18,
+          shadowColor: Colors.black.withValues(alpha: .3),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+          ),
+          child: SingleChildScrollView(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      color: colors.primaryContainer,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: AnimatedSwitcher(
-                      duration: reduceMotion
-                          ? Duration.zero
-                          : const Duration(milliseconds: 180),
-                      transitionBuilder: (child, animation) => FadeTransition(
-                        opacity: animation,
-                        child: ScaleTransition(
-                          scale: Tween<double>(begin: .9, end: 1).animate(
-                            CurvedAnimation(
-                              parent: animation,
-                              curve: Curves.easeOutCubic,
-                            ),
+                  Row(
+                    children: [
+                      Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          color: colors.primaryContainer,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: AnimatedSwitcher(
+                          duration: reduceMotion
+                              ? Duration.zero
+                              : const Duration(milliseconds: 180),
+                          transitionBuilder: (child, animation) =>
+                              FadeTransition(
+                                opacity: animation,
+                                child: ScaleTransition(
+                                  scale: Tween<double>(begin: .9, end: 1)
+                                      .animate(
+                                        CurvedAnimation(
+                                          parent: animation,
+                                          curve: Curves.easeOutCubic,
+                                        ),
+                                      ),
+                                  child: child,
+                                ),
+                              ),
+                          child: Icon(
+                            target.icon,
+                            key: ValueKey(target.icon),
+                            color: colors.primary,
                           ),
-                          child: child,
                         ),
                       ),
-                      child: Icon(
-                        target.icon,
-                        key: ValueKey(target.icon),
-                        color: colors.primary,
+                      const Spacer(),
+                      Text(
+                        '$step of $total',
+                        style: TextStyle(
+                          color: colors.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  AnimatedSwitcher(
+                    duration: reduceMotion
+                        ? Duration.zero
+                        : const Duration(milliseconds: 200),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    transitionBuilder: (child, animation) => FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(
+                        position: Tween<Offset>(
+                          begin: const Offset(0, .035),
+                          end: Offset.zero,
+                        ).animate(animation),
+                        child: child,
                       ),
                     ),
-                  ),
-                  const Spacer(),
-                  Text(
-                    '$step of $total',
-                    style: TextStyle(
-                      color: colors.onSurfaceVariant,
-                      fontWeight: FontWeight.w600,
+                    child: Column(
+                      key: ValueKey(step),
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          target.title,
+                          style: Theme.of(context).textTheme.titleLarge
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          target.description,
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(height: 1.4),
+                        ),
+                      ],
                     ),
+                  ),
+                  const SizedBox(height: 17),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween<double>(
+                        begin: (step - 1) / total,
+                        end: step / total,
+                      ),
+                      duration: reduceMotion
+                          ? Duration.zero
+                          : const Duration(milliseconds: 260),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, progress, _) =>
+                          LinearProgressIndicator(
+                            value: progress,
+                            minHeight: 5,
+                          ),
+                    ),
+                  ),
+                  const SizedBox(height: 15),
+                  Row(
+                    children: [
+                      TextButton(
+                        onPressed: busy ? null : onSkip,
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          minimumSize: const Size(0, 40),
+                        ),
+                        child: const Text('Skip tour'),
+                      ),
+                      const Spacer(),
+                      if (onBack != null)
+                        IconButton(
+                          onPressed: busy ? null : onBack,
+                          tooltip: 'Previous step',
+                          constraints: const BoxConstraints.tightFor(
+                            width: 40,
+                            height: 40,
+                          ),
+                          padding: EdgeInsets.zero,
+                          icon: const Icon(Icons.arrow_back_rounded),
+                        ),
+                      const SizedBox(width: 5),
+                      FilledButton.icon(
+                        onPressed: busy ? null : onNext,
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          minimumSize: const Size(0, 40),
+                        ),
+                        icon: busy
+                            ? const SizedBox.square(
+                                dimension: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : Icon(
+                                step == total
+                                    ? Icons.check_rounded
+                                    : Icons.arrow_forward_rounded,
+                              ),
+                        label: Text(
+                          busy
+                              ? 'Moving…'
+                              : step == total
+                              ? 'Finish'
+                              : 'Next',
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
-              AnimatedSwitcher(
-                duration: reduceMotion
-                    ? Duration.zero
-                    : const Duration(milliseconds: 200),
-                switchInCurve: Curves.easeOutCubic,
-                switchOutCurve: Curves.easeInCubic,
-                transitionBuilder: (child, animation) => FadeTransition(
-                  opacity: animation,
-                  child: SlideTransition(
-                    position: Tween<Offset>(
-                      begin: const Offset(0, .035),
-                      end: Offset.zero,
-                    ).animate(animation),
-                    child: child,
-                  ),
-                ),
-                child: Column(
-                  key: ValueKey(step),
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      target.title,
-                      style: Theme.of(context).textTheme.titleLarge
-                          ?.copyWith(fontWeight: FontWeight.w800),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      target.description,
-                      style: Theme.of(context).textTheme.bodyMedium
-                          ?.copyWith(height: 1.4),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 17),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween<double>(
-                    begin: (step - 1) / total,
-                    end: step / total,
-                  ),
-                  duration: reduceMotion
-                      ? Duration.zero
-                      : const Duration(milliseconds: 260),
-                  curve: Curves.easeOutCubic,
-                  builder: (context, progress, _) =>
-                      LinearProgressIndicator(value: progress, minHeight: 5),
-                ),
-              ),
-              const SizedBox(height: 15),
-              Row(
-                children: [
-                  TextButton(
-                    onPressed: onSkip,
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      minimumSize: const Size(0, 40),
-                    ),
-                    child: const Text('Skip tour'),
-                  ),
-                  const Spacer(),
-                  if (onBack != null)
-                    IconButton(
-                      onPressed: onBack,
-                      tooltip: 'Previous step',
-                      constraints: const BoxConstraints.tightFor(
-                        width: 40,
-                        height: 40,
-                      ),
-                      padding: EdgeInsets.zero,
-                      icon: const Icon(Icons.arrow_back_rounded),
-                    ),
-                  const SizedBox(width: 5),
-                  FilledButton.icon(
-                    onPressed: onNext,
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      minimumSize: const Size(0, 40),
-                    ),
-                    icon: Icon(
-                      step == total
-                          ? Icons.check_rounded
-                          : Icons.arrow_forward_rounded,
-                    ),
-                    label: Text(step == total ? 'Finish' : 'Next'),
-                  ),
-                ],
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -2116,7 +2423,7 @@ class _SetupScreen extends StatelessWidget {
               const SizedBox(height: 12),
               Text(
                 'Run Flutter with SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY supplied using --dart-define. '
-                'BACKEND_URL is only needed for the AI assistant and Dean account tools. Do not put server secrets in Flutter.',
+                'BACKEND_URL is only needed for the AI assistant. Do not put server secrets in Flutter.',
                 textAlign: TextAlign.center,
               ),
             ],
@@ -2156,8 +2463,6 @@ IconData _iconFor(String item) {
       return Icons.mail_outline;
     case 'Profile':
       return Icons.person_outline;
-    case 'Manage Accounts':
-      return Icons.manage_accounts_outlined;
     default:
       return Icons.settings_outlined;
   }

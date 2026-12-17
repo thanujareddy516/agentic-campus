@@ -458,7 +458,9 @@ class _ProfileGateState extends State<_ProfileGate> {
       }
       final profile = snapshot.data!;
       if (profile['is_active'] != true) {
-        // New sign-ups start inactive until the Dean approves them.
+        final status = profile['approval_status']?.toString() ?? 'pending';
+        final rejected = status == 'rejected';
+        final deactivated = status == 'deactivated';
         return Scaffold(
           body: Center(
             child: Padding(
@@ -467,13 +469,17 @@ class _ProfileGateState extends State<_ProfileGate> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
-                    Icons.hourglass_top,
+                    rejected ? Icons.block_outlined : Icons.hourglass_top,
                     size: 50,
                     color: Theme.of(context).colorScheme.primary,
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    'Waiting for approval',
+                    rejected
+                        ? 'Account request rejected'
+                        : deactivated
+                            ? 'Account inactive'
+                            : 'Waiting for approval',
                     style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
@@ -482,8 +488,11 @@ class _ProfileGateState extends State<_ProfileGate> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Hi ${profile['full_name'] ?? ''}, your account is not active yet. '
-                    'The Dean’s office will approve it soon. Please try again later.',
+                    rejected
+                        ? 'Hi ${profile['full_name'] ?? ''}, the admin rejected your sign-up request. Contact the Dean’s office if you think this is a mistake.'
+                        : deactivated
+                            ? 'Hi ${profile['full_name'] ?? ''}, your account is inactive. Contact the Dean’s office.'
+                            : 'Hi ${profile['full_name'] ?? ''}, your account is waiting for the Dean’s approval. Please check again later.',
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 14),
@@ -1351,6 +1360,7 @@ class _UniSphereHomeState extends State<UniSphereHome>
       'Coursework',
       if (role == 'student') 'Apply for Leave',
       'Leave',
+      if (role == 'admin') 'Manage Accounts',
       'Messages',
       'Profile',
     ];
@@ -2423,7 +2433,7 @@ class _SetupScreen extends StatelessWidget {
               const SizedBox(height: 12),
               Text(
                 'Run Flutter with SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY supplied using --dart-define. '
-                'BACKEND_URL is only needed for the AI assistant. Do not put server secrets in Flutter.',
+                'BACKEND_URL is needed for the AI assistant and admin account approvals. Do not put server secrets in Flutter.',
                 textAlign: TextAlign.center,
               ),
             ],
@@ -2459,6 +2469,8 @@ IconData _iconFor(String item) {
       return Icons.campaign_outlined;
     case 'Leave':
       return Icons.event_busy_outlined;
+    case 'Manage Accounts':
+      return Icons.manage_accounts_outlined;
     case 'Messages':
       return Icons.mail_outline;
     case 'Profile':

@@ -5,7 +5,8 @@
   update_user   -> edit name, role, department, semester, roll number, employee ID, email
   set_password  -> reset someone's password
   set_active    -> deactivate / reactivate an account (also approves a new sign-up)
-  list_pending  -> accounts that are not active yet (new sign-ups waiting for approval)
+  list_pending  -> new sign-ups waiting for approval
+  review_signup -> approve or reject a pending sign-up
 
 Pattern adapted from finalproject (UniSmart)'s admin_create_user function.
 Uses the server's own access (service_client), because creating logins is
@@ -132,9 +133,43 @@ def set_active(caller: Caller, body: dict) -> dict:
     if user_id == caller.id and not active:
         raise ApiError(400, "You can't deactivate yourself")
     svc = service_client()
-    svc.table("profiles").update({"is_active": active}).eq("id", user_id).execute()
-    svc.auth.admin.update_user_by_id(user_id, {"ban_duration": "none" if active else "876000h"})  # block sign-in
+    if active:
+        svc.auth.admin.update_user_by_id(user_id, {"ban_duration": "none"})
+    svc.table("profiles").update({
+        "is_active": active,
+        "approval_status": "approved" if active else "deactivated",
+    }).eq("id", user_id).execute()
+    if not active:
+        svc.auth.admin.update_user_by_id(user_id, {"ban_duration": "876000h"})  # block sign-in
     return {"success": True, "active": active}
+
+
+def review_signup(body: dict) -> dict:
+    """Resolve a public sign-up once, without mixing rejected users into pending."""
+    email = _text(body.get("email")).lower()
+    decision = _text(body.get("decision"))
+    if decision not in ("approve", "reject"):
+        raise ApiError(400, "decision must be approve or reject")
+    rows = (service_client().table("profiles")
+            .select("id, approval_status")
+            .eq("email", email).limit(1).execute().data)
+    if not rows:
+        raise ApiError(404, "No account with that email")
+    if rows[0]["approval_status"] != "pending":
+        raise ApiError(409, "This sign-up has already been reviewed")
+    svc = service_client()
+    user_id = rows[0]["id"]
+    if decision == "approve":
+        svc.auth.admin.update_user_by_id(user_id, {"ban_duration": "none"})
+    result = (svc.table("profiles").update({
+        "is_active": decision == "approve",
+        "approval_status": "approved" if decision == "approve" else "rejected",
+    }).eq("id", user_id).eq("approval_status", "pending").select("id").execute())
+    if not result.data:
+        raise ApiError(409, "This sign-up has already been reviewed")
+    # Rejected users can still sign in to see the decision, but is_active=False
+    # keeps them out of the app and protected backend routes.
+    return {"success": True, "decision": decision}
 
 
 def get_user(body: dict) -> dict:
@@ -228,10 +263,11 @@ def update_user(caller: Caller, body: dict) -> dict:
 
 
 def list_pending() -> dict:
-    """Accounts that can't use the app yet: new sign-ups waiting for approval (and deactivated ones)."""
+    """Only new sign-ups waiting for an admin decision."""
     rows = (service_client().table("profiles")
             .select("full_name, email, role, created_at")
-            .eq("is_active", False).order("created_at", desc=True).limit(100).execute().data)
+            .eq("approval_status", "pending").eq("is_active", False)
+            .order("created_at", desc=True).limit(100).execute().data)
     return {"success": True, "users": rows}
 
 
@@ -252,4 +288,6 @@ def handle(caller: Caller, body: dict) -> dict:
         return set_active(caller, body)
     if action == "list_pending":
         return list_pending()
-    raise ApiError(400, "action must be create_user, get_user, update_user, set_password, set_active or list_pending")
+    if action == "review_signup":
+        return review_signup(body)
+    raise ApiError(400, "Unknown account action")

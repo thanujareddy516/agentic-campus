@@ -19,8 +19,9 @@ void main() {
             email: ' Student@AtriaUniversity.edu.in ',
             httpClient: MockClient((request) async {
               paths.add(request.url.path);
-              if (request.url.path == '/password-reset')
+              if (request.url.path == '/password-reset') {
                 return http.Response('{}', 404);
+              }
               expect(request.body, contains('student@atriauniversity.edu.in'));
               return http.Response('{}', 200);
             }),

@@ -8,6 +8,7 @@ import '../attendance/attendance_screen.dart';
 import '../services/unisphere_service.dart';
 import 'course_action.dart';
 import 'coursework_screen.dart';
+import 'manage_accounts_screen.dart';
 import 'role_course_screens.dart';
 import 'timetable_editor_screen.dart';
 import '../widgets/motion.dart';
@@ -48,7 +49,7 @@ class FeatureScreen extends StatelessWidget {
         return const _NoticeScreen(
           icon: Icons.cloud_off_outlined,
           title: 'AI assistant is paused',
-          message: 'The other Univerze screens can use Supabase directly. Add BACKEND_URL when the AI service is ready.',
+          message: 'Add BACKEND_URL for the AI assistant and admin account approvals.',
         );
       }
       return AiAssistantScreen(
@@ -61,6 +62,9 @@ class FeatureScreen extends StatelessWidget {
     }
     if (page == 'My Students') {
       return TeacherStudentsScreen(service: service);
+    }
+    if (page == 'Manage Accounts' && profile['role'] == 'admin') {
+      return ManageAccountsScreen(service: service);
     }
     if (page == 'My Courses' && profile['role'] == 'admin') {
       return AdminCourseSectionsScreen(service: service);

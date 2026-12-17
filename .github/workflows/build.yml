@@ -77,7 +77,7 @@ jobs:
             exit 1
           fi
           case "$BACKEND_URL" in
-            "") echo "BACKEND_URL is empty; AI will be unavailable in this APK." ;;
+            "") echo "Set BACKEND_URL for AI and admin account approvals." >&2; exit 1 ;;
             https://*) ;;
             *)
               echo "BACKEND_URL must be a public HTTPS address." >&2

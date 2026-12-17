@@ -1,5 +1,7 @@
 ﻿import 'package:material_ui/material_ui.dart';
 
+import 'dart:async';
+
 import '../services/unisphere_service.dart';
 
 class TeacherSubmissionsPanel extends StatefulWidget {
@@ -99,12 +101,22 @@ class PendingApprovalsPanel extends StatefulWidget {
 }
 
 class _PendingApprovalsPanelState extends State<PendingApprovalsPanel> {
-  late final Future<List<Map<String, dynamic>>> _accounts;
+  late Future<List<Map<String, dynamic>>> _accounts;
+  Timer? _refreshTimer;
 
   @override
   void initState() {
     super.initState();
     _accounts = widget.service.loadPendingAccounts();
+    _refreshTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() => _accounts = widget.service.loadPendingAccounts());
+    });
+  }
+
+  @override
+  void dispose() {
+    _refreshTimer?.cancel();
+    super.dispose();
   }
 
   @override

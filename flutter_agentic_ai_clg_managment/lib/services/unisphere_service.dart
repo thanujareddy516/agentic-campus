@@ -15,6 +15,7 @@ class UniSphereService {
     'employee_id': null,
     'semester': 3,
     'is_active': true,
+    'approval_status': 'approved',
     'departments': {'name': 'Computer Science', 'code': 'CSE'},
   };
 
@@ -34,7 +35,7 @@ class UniSphereService {
     final row = await client!
         .from('profiles')
         .select(
-          'id,full_name,email,role,roll_number,employee_id,semester,is_active,departments(name,code)',
+          'id,full_name,email,role,roll_number,employee_id,semester,is_active,approval_status,departments(name,code)',
         )
         .eq('id', userId)
         .single();

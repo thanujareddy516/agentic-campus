@@ -28,6 +28,9 @@ jobs:
           if (-not $env:SUPABASE_URL -or -not $env:SUPABASE_PUBLISHABLE_KEY) {
             throw 'Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in GitHub Actions variables.'
           }
+          if (-not $env:BACKEND_URL -or -not $env:BACKEND_URL.StartsWith('https://')) {
+            throw 'Set BACKEND_URL to the public HTTPS backend address in GitHub Actions variables.'
+          }
           flutter build windows --release `
             --dart-define="SUPABASE_URL=$env:SUPABASE_URL" `
             --dart-define="SUPABASE_PUBLISHABLE_KEY=$env:SUPABASE_PUBLISHABLE_KEY" `

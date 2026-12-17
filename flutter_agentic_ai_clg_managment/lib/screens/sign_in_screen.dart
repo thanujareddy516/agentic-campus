@@ -480,11 +480,12 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
               : null,
         );
       }
-      if (mounted)
+      if (mounted) {
         setState(() {
           _verified = verified;
           _sent = true;
         });
+      }
     } on AuthException catch (error) {
       if (mounted) setState(() => _error = error.message);
     } catch (_) {

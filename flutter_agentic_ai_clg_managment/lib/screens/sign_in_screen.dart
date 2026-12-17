@@ -38,10 +38,32 @@ class _SignInScreenState extends State<SignInScreen> {
   String? _error;
   String? _info;
 
+  bool _showPassword = false;
+  bool _showConfirm = false;
+
+  InputDecoration _passwordDecoration(
+    String label,
+    bool visible,
+    VoidCallback toggle,
+  ) {
+    return InputDecoration(
+      labelText: label,
+      prefixIcon: const Icon(Icons.lock_outline),
+      suffixIcon: IconButton(
+        tooltip: visible ? 'Hide password' : 'Show password',
+        icon: Icon(visible ? Icons.visibility_off : Icons.visibility),
+        onPressed: toggle,
+      ),
+      border: const OutlineInputBorder(),
+    );
+  }
+
   void _switchMode() {
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _signUp = !_signUp;
+      _showPassword = false;
+      _showConfirm = false;
       _error = null;
       _info = null;
     });
@@ -49,6 +71,7 @@ class _SignInScreenState extends State<SignInScreen> {
 
   Future<void> _forgotPassword() async {
     if (!widget.authReady || _loading) return;
+    setState(() => _showPassword = false);
     final email = await Navigator.of(context).push<String>(
       MaterialPageRoute(
         builder: (_) => ResetPasswordScreen(
@@ -121,6 +144,8 @@ class _SignInScreenState extends State<SignInScreen> {
         // Supabase asks the person to confirm their email first.
         setState(() {
           _signUp = false;
+          _showPassword = false;
+          _showConfirm = false;
           _password.clear();
           _confirm.clear();
           _info =
@@ -266,17 +291,17 @@ class _SignInScreenState extends State<SignInScreen> {
                     const SizedBox(height: 14),
                     TextField(
                       controller: _password,
-                      obscureText: true,
+                      obscureText: !_showPassword,
                       autofillHints: [
                         _signUp
                             ? AutofillHints.newPassword
                             : AutofillHints.password,
                       ],
                       onSubmitted: (_) => _signUp ? null : _signIn(),
-                      decoration: const InputDecoration(
-                        labelText: 'Password',
-                        prefixIcon: Icon(Icons.lock_outline),
-                        border: OutlineInputBorder(),
+                      decoration: _passwordDecoration(
+                        'Password',
+                        _showPassword,
+                        () => setState(() => _showPassword = !_showPassword),
                       ),
                     ),
                     AnimatedSize(
@@ -289,12 +314,12 @@ class _SignInScreenState extends State<SignInScreen> {
                                 const SizedBox(height: 14),
                                 TextField(
                                   controller: _confirm,
-                                  obscureText: true,
+                                  obscureText: !_showConfirm,
                                   onSubmitted: (_) => _createAccount(),
-                                  decoration: const InputDecoration(
-                                    labelText: 'Confirm password',
-                                    prefixIcon: Icon(Icons.lock_outline),
-                                    border: OutlineInputBorder(),
+                                  decoration: _passwordDecoration(
+                                    'Confirm password',
+                                    _showConfirm,
+                                    () => setState(() => _showConfirm = !_showConfirm),
                                   ),
                                 ),
                               ],

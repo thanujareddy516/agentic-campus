@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../attendance/attendance_screen.dart';
 import '../services/unisphere_service.dart';
 import 'course_action.dart';
+import 'password_request.dart';
 import 'coursework_screen.dart';
 import 'manage_accounts_screen.dart';
 import 'role_course_screens.dart';
@@ -764,11 +765,9 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   Future<void> _send() async {
     final text = _message.text.trim();
     if (text.isEmpty || _sending) return;
-    if (!widget.service.demoMode && widget.onNavigate != null &&
-        RegExp(
-          r'^(?:(?:please|i want to|i need to|can you|help me|how (?:can|do) i|i)\s+)*(?:reset|change|update|forgot)\s+(?:my (?:own )?)?password(?: please)?[.!?]*$',
-          caseSensitive: false,
-        ).hasMatch(text)) {
+    if (!widget.service.demoMode &&
+        widget.onNavigate != null &&
+        isPasswordResetRequest(text)) {
       _message.clear();
       widget.onNavigate!('Reset password');
       return;

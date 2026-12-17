@@ -309,6 +309,22 @@ test("public sign-ups wait for the Dean's approval", async () => {
     "sees teachers once approved");
 });
 
+test("an admin-dropped course stays dropped after automatic enrolment runs", async () => {
+  const id = (await db.query(
+    `insert into auth.users (email) values ('manualcourses@atriauniversity.edu.in') returning id`)).rows[0].id;
+  await db.query(
+    `update student_enrollments set status = 'dropped', auto_enrolled = false
+     where student_id = $1 and course_id = $2`, [id, C2]);
+  await db.query(`update profiles set department_id = department_id where id = $1`, [id]);
+  const rows = (await db.query(
+    `select course_id, status from student_enrollments
+     where student_id = $1 and course_id in ($2, $3) order by course_id`, [id, C1, C2])).rows;
+  assert.deepEqual(rows, [
+    { course_id: C1, status: "active" },
+    { course_id: C2, status: "dropped" },
+  ]);
+});
+
 test("course attendance counts only the caller's completed sessions", async () => {
   await db.query(`
     with sessions as (

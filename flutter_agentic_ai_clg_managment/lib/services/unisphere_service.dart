@@ -188,6 +188,12 @@ class UniSphereService {
         .order('name');
   }
 
+  Future<List<Map<String, dynamic>>> loadAccountCourseCatalog() async {
+    if (demoMode) return [];
+    final rows = await client!.from('courses').select('code,name').order('code');
+    return rows.map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
   Future<void> createCourse({
     required String code,
     required String name,

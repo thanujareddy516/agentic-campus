@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../services/unisphere_service.dart';
+import 'admin_account_tools.dart';
 
 /// Admin review queue for accounts created from the public sign-up form.
 class ManageAccountsScreen extends StatefulWidget {
@@ -13,6 +14,7 @@ class ManageAccountsScreen extends StatefulWidget {
 }
 
 class _ManageAccountsScreenState extends State<ManageAccountsScreen> {
+  int _section = 0;
   late Future<List<Map<String, dynamic>>> _pending;
   String? _busyEmail;
   String? _message;
@@ -82,8 +84,7 @@ class _ManageAccountsScreenState extends State<ManageAccountsScreen> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) => ListView(
+  Widget _buildRequests() => ListView(
     padding: const EdgeInsets.all(22),
     children: [
       Row(
@@ -187,6 +188,45 @@ class _ManageAccountsScreenState extends State<ManageAccountsScreen> {
             ],
           );
         },
+      ),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(22, 18, 22, 8),
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final (index, label) in [
+              'Requests',
+              'Create account',
+              'Existing accounts',
+            ].indexed)
+              ChoiceChip(
+                label: Text(label),
+                selected: _section == index,
+                onSelected: (_) {
+                  setState(() => _section = index);
+                  if (index == 0) _refresh();
+                },
+              ),
+          ],
+        ),
+      ),
+      Expanded(
+        child: IndexedStack(
+          index: _section,
+          children: [
+            _buildRequests(),
+            AdminCreateAccountPanel(service: widget.service),
+            AdminExistingAccountsPanel(service: widget.service),
+          ],
+        ),
       ),
     ],
   );
